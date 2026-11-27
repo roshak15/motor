@@ -45,12 +45,12 @@ export class StroboscopeDetector {
       };
     }
 
-    const dir = shaftRpm >= 0 ? 'vpřed (+)' : 'vzad (−)';
+    const dir = shaftRpm >= 0 ? 'vpřed' : 'vzad';
     return {
       isAliasing: true,
       displayFps: this.smoothedFps,
       shaftRpm,
-      message: `Stroboskopický aliasing displeje (~${Math.round(this.smoothedFps)} Hz): hřídel i pole mohou na obrazovce zdánlivě stát či couvat. Skutečné otáčky: ${formatCz(shaftRpm, 0)} min⁻¹ (${dir}). Pro čitelný pohyb snižte Slow-Motion na 0,05×–0,2×.`,
+      message: `⚠ Aliasing (~${Math.round(this.smoothedFps)} Hz): skutečně ${formatCz(shaftRpm, 0)} min⁻¹ (${dir}) · snižte Slow-Motion na 0,05×–0,2×`,
     };
   }
 }

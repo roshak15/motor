@@ -66,13 +66,13 @@ function createTerminalPlateTexture(): THREE.CanvasTexture | null {
   if (!ctx) {
     return null;
   }
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#334155';
+  ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 6;
   ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
 
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 28px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -81,8 +81,8 @@ function createTerminalPlateTexture(): THREE.CanvasTexture | null {
   const topLabels = ['W2', 'U2', 'V2'];
   const bottomLabels = ['U1', 'V1', 'W1'];
   for (let i = 0; i < 3; i++) {
-    ctx.fillText(topLabels[i]!, cols[i]!, 34);
-    ctx.fillText(bottomLabels[i]!, cols[i]!, 126);
+    ctx.fillText(topLabels[i]!, cols[i]!, 32);
+    ctx.fillText(bottomLabels[i]!, cols[i]!, 128);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -241,9 +241,9 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   );
   const brassMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      metalness: 0.88,
-      roughness: 0.24,
+      color: 0xeab308,
+      metalness: 0.85,
+      roughness: 0.18,
     }),
   );
   const termHighlight: HighlightableMaterialEntry[] = [
@@ -287,15 +287,15 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   plateMesh.position.set(0, 0.1415, 0);
   termRig.spinGroup.add(plateMesh);
 
-  // 6 brass terminal studs: 3 columns along X (-0.02, 0, +0.02), 2 rows along Z (-0.018, +0.018)
-  const studGeom = trackGeom(new THREE.CylinderGeometry(0.0036, 0.0036, 0.016, 10));
+  // 6 brass terminal studs: 3 columns along X (-0.019, 0, +0.019), 2 rows along Z (-0.017, +0.017)
+  const studGeom = trackGeom(new THREE.CylinderGeometry(0.0052, 0.0052, 0.02, 12));
   const studsInst = new THREE.InstancedMesh(studGeom, brassMat, 6);
   const colXs = [-0.019, 0, 0.019];
   const rowZs = [-0.017, 0.017];
   let studIdx = 0;
   for (const z of rowZs) {
     for (const x of colXs) {
-      dummy.position.set(x, 0.148, z);
+      dummy.position.set(x, 0.15, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -306,10 +306,10 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   termRig.spinGroup.add(studsInst);
 
   // Live brass jumper bars: DELTA = 3 bridges across Z; STAR = 2 bridges along X on top row
-  const deltaLinkGeom = trackGeom(new THREE.BoxGeometry(0.006, 0.003, 0.038));
+  const deltaLinkGeom = trackGeom(new THREE.BoxGeometry(0.0085, 0.0045, 0.042));
   const deltaLinksMesh = new THREE.InstancedMesh(deltaLinkGeom, brassMat, 3);
   colXs.forEach((x, idx) => {
-    dummy.position.set(x, 0.151, 0);
+    dummy.position.set(x, 0.154, 0);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -318,10 +318,10 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   deltaLinksMesh.instanceMatrix.needsUpdate = true;
   termRig.spinGroup.add(deltaLinksMesh);
 
-  const starLinkGeom = trackGeom(new THREE.BoxGeometry(0.024, 0.003, 0.006));
+  const starLinkGeom = trackGeom(new THREE.BoxGeometry(0.028, 0.0045, 0.0085));
   const starLinksMesh = new THREE.InstancedMesh(starLinkGeom, brassMat, 2);
   [-0.0095, 0.0095].forEach((xMid, idx) => {
-    dummy.position.set(xMid, 0.151, rowZs[0]!);
+    dummy.position.set(xMid, 0.154, rowZs[0]!);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -517,19 +517,19 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   cageRig.spinGroup.add(vanesInst);
   tagPartHierarchy(cageRig.offsetGroup, 'rotor_cage');
 
-  // 7. shaft (stepped steel shaft + prominent asymmetric key + direction ring)
+  // 7. shaft (bright brushed steel stepped shaft + prominent asymmetric brass key)
   const shaftMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xd1d5db,
-      metalness: 0.9,
-      roughness: 0.22,
+      color: 0xdce4ef,
+      metalness: 0.72,
+      roughness: 0.2,
     }),
   );
   const keyMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
-      metalness: 0.75,
-      roughness: 0.25,
+      metalness: 0.8,
+      roughness: 0.2,
     }),
   );
   const shaftRig = createPartContainer('shaft', [
@@ -537,8 +537,8 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
     { material: keyMat, baseEmissiveHex: 0x000000, baseEmissiveIntensity: 0 },
   ]);
   const shaftProfile = [
-    new THREE.Vector2(0, -0.178),
-    new THREE.Vector2(0.011, -0.178),
+    new THREE.Vector2(0, -0.182),
+    new THREE.Vector2(0.011, -0.182),
     new THREE.Vector2(0.011, -0.13),
     new THREE.Vector2(0.014, -0.13),
     new THREE.Vector2(0.014, -0.08),
@@ -546,8 +546,8 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
     new THREE.Vector2(0.016, 0.08),
     new THREE.Vector2(0.014, 0.08),
     new THREE.Vector2(0.014, 0.135),
-    new THREE.Vector2(0.014, 0.225),
-    new THREE.Vector2(0, 0.225),
+    new THREE.Vector2(0.014, 0.245),
+    new THREE.Vector2(0, 0.245),
   ];
   const shaftGeom = trackGeom(new THREE.LatheGeometry(shaftProfile, 28));
   shaftGeom.rotateZ(-Math.PI / 2);
@@ -555,8 +555,8 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   shaftRig.spinGroup.add(new THREE.Mesh(shaftGeom, shaftMat));
 
   // Asymmetric brass key on DE output stub (+Y at theta = 0)
-  const keyMesh = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.056, 0.007, 0.006)), keyMat);
-  keyMesh.position.set(0.185, 0.0155, 0);
+  const keyMesh = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.06, 0.0075, 0.0065)), keyMat);
+  keyMesh.position.set(0.2, 0.0155, 0);
   shaftRig.spinGroup.add(keyMesh);
   tagPartHierarchy(shaftRig.offsetGroup, 'shaft');
 
@@ -618,15 +618,15 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   const buildBearing = (partId: 'bearing_front' | 'bearing_rear', xCenter: number) => {
     const raceMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x64748b,
-        metalness: 0.88,
-        roughness: 0.25,
+        color: 0xbcc6d4,
+        metalness: 0.75,
+        roughness: 0.22,
       }),
     );
     const ballMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xf1f5f9,
-        metalness: 0.95,
+        color: 0xf8fafc,
+        metalness: 0.88,
         roughness: 0.12,
       }),
     );

@@ -71,6 +71,7 @@ export class DesktopUiController {
   private readonly autoZeroDiscCheckbox: HTMLInputElement;
   private readonly freqSlider: HTMLInputElement;
   private readonly freqLabelEl: HTMLElement;
+  private readonly freqHintEl: HTMLElement;
   private readonly dcSlider: HTMLInputElement;
   private readonly dcLabelEl: HTMLElement;
   private readonly regenSelect: HTMLSelectElement;
@@ -126,6 +127,7 @@ export class DesktopUiController {
                 </div>
                 <label class="toolbar-check"><input id="chk-field" type="checkbox" checked /> Pole B_s</label>
                 <label class="toolbar-check"><input id="chk-flow" type="checkbox" checked /> Tok výkonu</label>
+                <button type="button" class="btn-mini" id="btn-cam-terminal">Svorkovnice Y/D</button>
                 <button type="button" class="btn-mini" id="btn-cam-reset">Reset kamery</button>
               </div>
               <div id="vr-status-note" class="vr-status-note hidden"></div>
@@ -145,7 +147,7 @@ export class DesktopUiController {
               </div>
               <div class="chart-card">
                 <div class="chart-header">
-                  <h3>Časový osciloskop (posuvné okno 10 s)</h3>
+                  <h3>Osciloskop (10 s)</h3>
                   <span class="chart-legend">n(t), M_e(t), I_line(t), P_1(t)</span>
                 </div>
                 <canvas id="canvas-oscilloscope"></canvas>
@@ -203,6 +205,7 @@ export class DesktopUiController {
                 </div>
                 <label>Frekvence f_1: <strong id="freq-val">50,0 Hz</strong>
                   <input id="slider-freq" type="range" min="0" max="80" step="0.5" value="50" />
+                  <span id="freq-hint" class="field-hint">Pevná síť 50 Hz — pro řízení otáček přepněte na Měnič U/f</span>
                 </label>
                 <label>DC brzdný proud I_DC: <strong id="dc-val">12,0 A</strong>
                   <input id="slider-dc" type="range" min="0" max="25" step="0.5" value="12" />
@@ -282,6 +285,7 @@ export class DesktopUiController {
     this.autoZeroDiscCheckbox = options.root.querySelector('#chk-auto-zero') as HTMLInputElement;
     this.freqSlider = options.root.querySelector('#slider-freq') as HTMLInputElement;
     this.freqLabelEl = options.root.querySelector('#freq-val') as HTMLElement;
+    this.freqHintEl = options.root.querySelector('#freq-hint') as HTMLElement;
     this.dcSlider = options.root.querySelector('#slider-dc') as HTMLInputElement;
     this.dcLabelEl = options.root.querySelector('#dc-val') as HTMLElement;
     this.regenSelect = options.root.querySelector('#sel-regen') as HTMLSelectElement;
@@ -369,8 +373,16 @@ export class DesktopUiController {
     this.connectionSelect.value = c.k_conn === 3 ? 'Y' : 'D';
     this.phaseSeqCheckbox.checked = c.phaseSequence === -1;
     this.autoZeroDiscCheckbox.checked = c.autoDisconnectAtZeroSpeed;
-    this.freqSlider.value = String(c.sourceProfile === 'VFD_SCALAR_UF' ? c.vfdTargetFrequencyHz : c.frequencyHz);
-    this.freqLabelEl.textContent = `${formatCz(Number(this.freqSlider.value), 1)} Hz`;
+    const isVfd = c.sourceProfile === 'VFD_SCALAR_UF';
+    const ratedFreqHz = this.simulator.getPreset().nameplate.ratedFrequencyHz;
+    if (!isVfd && c.frequencyHz !== ratedFreqHz) {
+      this.simulator.setConfig({ frequencyHz: ratedFreqHz });
+    }
+    const displayFreq = isVfd ? c.vfdTargetFrequencyHz : ratedFreqHz;
+    this.freqSlider.disabled = !isVfd;
+    this.freqSlider.value = String(displayFreq);
+    this.freqLabelEl.textContent = `${formatCz(displayFreq, 1)} Hz`;
+    this.freqHintEl.classList.toggle('hidden', isVfd);
     this.dcSlider.value = String(c.dcInjectionCurrentA);
     this.dcLabelEl.textContent = `${formatCz(c.dcInjectionCurrentA, 1)} A`;
     this.regenSelect.value = c.regenDissipationMode;
@@ -488,6 +500,10 @@ export class DesktopUiController {
       this.sceneController?.setShowPowerFlow((e.target as HTMLInputElement).checked);
     });
 
+    options.root.querySelector('#btn-cam-terminal')?.addEventListener('click', () => {
+      this.sceneController?.focusTerminalBox();
+    });
+
     options.root.querySelector('#btn-cam-reset')?.addEventListener('click', () => {
       this.sceneController?.resetCamera();
     });
@@ -514,10 +530,17 @@ export class DesktopUiController {
     this.sourceSelect.addEventListener('change', () => {
       const profile = this.sourceSelect.value as SourceProfile;
       const curr = this.simulator.getConfig();
-      this.simulator.setConfig({
-        sourceProfile: profile,
-        vfdTargetFrequencyHz: curr.frequencyHz,
-      });
+      if (profile === 'GRID_DIRECT') {
+        this.simulator.setConfig({
+          sourceProfile: profile,
+          frequencyHz: this.simulator.getPreset().nameplate.ratedFrequencyHz,
+        });
+      } else {
+        this.simulator.setConfig({
+          sourceProfile: profile,
+          vfdTargetFrequencyHz: curr.frequencyHz,
+        });
+      }
       this.syncControlsFromSimulator();
     });
 
@@ -541,13 +564,12 @@ export class DesktopUiController {
     });
 
     this.freqSlider.addEventListener('input', () => {
-      const f = Number(this.freqSlider.value);
       const curr = this.simulator.getConfig();
-      if (curr.sourceProfile === 'VFD_SCALAR_UF') {
-        this.simulator.setConfig({ vfdTargetFrequencyHz: f });
-      } else {
-        this.simulator.setConfig({ frequencyHz: f });
+      if (curr.sourceProfile !== 'VFD_SCALAR_UF') {
+        return;
       }
+      const f = Number(this.freqSlider.value);
+      this.simulator.setConfig({ vfdTargetFrequencyHz: f });
       this.freqLabelEl.textContent = `${formatCz(f, 1)} Hz`;
     });
 

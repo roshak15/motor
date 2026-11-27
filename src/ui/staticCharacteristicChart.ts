@@ -91,7 +91,7 @@ export class StaticCharacteristicChart {
     const padL = 46 * dpr;
     const padR = 46 * dpr;
     const padT = 24 * dpr;
-    const padB = 26 * dpr;
+    const padB = 42 * dpr;
     const plotW = Math.max(10, w - padL - padR);
     const plotH = Math.max(10, h - padT - padB);
 
@@ -238,11 +238,35 @@ export class StaticCharacteristicChart {
     ctx.fillText(`${currentLim} A`, padL + plotW + 5 * dpr, padT + 8 * dpr);
     ctx.fillText('0 A', padL + plotW + 5 * dpr, padT + plotH);
 
+    const tickY = padT + plotH + 13 * dpr;
     ctx.fillStyle = '#94a3b8';
     ctx.textAlign = 'center';
-    ctx.fillText(`${formatCz(rpmMin, 0)}`, padL + 18 * dpr, h - 7 * dpr);
-    ctx.fillText('0 min⁻¹', xZero, h - 7 * dpr);
-    ctx.fillText(`${formatCz(rpmMax, 0)}`, padL + plotW - 18 * dpr, h - 7 * dpr);
+    ctx.fillText(`${formatCz(rpmMin, 0)}`, padL + 18 * dpr, tickY);
+    ctx.fillText('0 min⁻¹', xZero, tickY);
+    if (n0Rpm !== null && Math.abs(xOfRpm(n0Rpm) - xZero) > 42 * dpr) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`n₀=${formatCz(n0Rpm, 0)}`, xOfRpm(n0Rpm), tickY);
+    }
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`${formatCz(rpmMax, 0)}`, padL + plotW - 18 * dpr, tickY);
+
+    // Quadrant labels inside bottom margin
+    const quadY = padT + plotH + 29 * dpr;
+    ctx.font = `${9.5 * dpr}px system-ui, sans-serif`;
+    if (n0Rpm !== null && config.phaseSequence === 1) {
+      const xSync = xOfRpm(n0Rpm);
+      ctx.fillStyle = '#fb7185';
+      ctx.textAlign = 'center';
+      ctx.fillText('Brzda protiproudem (s > 1)', 0.5 * (padL + xZero), quadY);
+      ctx.fillStyle = '#34d399';
+      ctx.fillText('Motor (0 < s ≤ 1)', 0.5 * (xZero + xSync), quadY);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('Rekuperace (s < 0)', 0.5 * (xSync + padL + plotW), quadY);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.fillText('Otáčky n [min⁻¹]', padL + plotW * 0.5, quadY);
+    }
 
     // Quadrant & legend header
     ctx.textAlign = 'left';

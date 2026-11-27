@@ -283,12 +283,11 @@ export class VrControlConsole {
     const cfg = this.bindings.getConfig();
     switch (sl.id) {
       case 'freq': {
-        const f = Math.round(t * 80 * 2) / 2;
-        if (cfg.sourceProfile === 'VFD_SCALAR_UF') {
-          this.bindings.setConfig({ vfdTargetFrequencyHz: f });
-        } else {
-          this.bindings.setConfig({ frequencyHz: f });
+        if (cfg.sourceProfile !== 'VFD_SCALAR_UF') {
+          return;
         }
+        const f = Math.round(t * 80 * 2) / 2;
+        this.bindings.setConfig({ vfdTargetFrequencyHz: f });
         break;
       }
       case 'load': {
@@ -362,8 +361,8 @@ export class VrControlConsole {
     ctx.textBaseline = 'alphabetic';
 
     // Sliders (zero array/object allocation per redraw)
-    const freqTarget =
-      cfg.sourceProfile === 'VFD_SCALAR_UF' ? cfg.vfdTargetFrequencyHz : cfg.frequencyHz;
+    const isVfd = cfg.sourceProfile === 'VFD_SCALAR_UF';
+    const freqTarget = isVfd ? cfg.vfdTargetFrequencyHz : 50;
     const minL = cfg.loadProfile === 'ACTIVE_HOIST' ? -40 : 0;
     const maxL = cfg.loadProfile === 'ACTIVE_HOIST' ? 50 : 60;
     const explode = this.bindings.getExplode();
@@ -372,9 +371,17 @@ export class VrControlConsole {
       const sl = SLIDERS[i]!;
       let norm = 0;
       let valText = '';
+      let titleText = sl.label;
+      let locked = false;
       if (sl.id === 'freq') {
         norm = freqTarget / 80;
-        valText = `${formatCz(freqTarget, 1)} Hz`;
+        if (isVfd) {
+          valText = `${formatCz(freqTarget, 1)} Hz`;
+        } else {
+          titleText = 'Frekvence f_1 (pevná síť)';
+          valText = '50,0 Hz (zamčeno)';
+          locked = true;
+        }
       } else if (sl.id === 'load') {
         norm = (cfg.loadTorqueSetpointNm - minL) / (maxL - minL);
         valText = `${formatCz(cfg.loadTorqueSetpointNm, 1)} Nm`;
@@ -385,20 +392,20 @@ export class VrControlConsole {
         norm = (cfg.timeScale - 0.02) / 0.98;
         valText = `${formatCz(cfg.timeScale, 2)}×`;
       }
-      const hovered = this.hoveredControl === sl.id;
+      const hovered = !locked && this.hoveredControl === sl.id;
 
-      ctx.fillStyle = '#cbd5e1';
+      ctx.fillStyle = locked ? '#94a3b8' : '#cbd5e1';
       ctx.font = 'bold 19px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(sl.label, sl.x, sl.y - 6);
+      ctx.fillText(titleText, sl.x, sl.y - 6);
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = locked ? '#94a3b8' : '#38bdf8';
       ctx.fillText(valText, sl.x + sl.w, sl.y - 6);
 
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(sl.x, sl.y + 10, sl.w, 26);
       const fillW = Math.max(0, Math.min(sl.w, norm * sl.w));
-      ctx.fillStyle = hovered ? '#38bdf8' : '#0284c7';
+      ctx.fillStyle = locked ? '#475569' : hovered ? '#38bdf8' : '#0284c7';
       ctx.fillRect(sl.x, sl.y + 10, fillW, 26);
       ctx.strokeStyle = hovered ? '#f8fafc' : '#475569';
       ctx.lineWidth = 2;

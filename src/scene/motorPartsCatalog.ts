@@ -90,7 +90,7 @@ export const MOTOR_PARTS_CATALOG: Readonly<Record<MotorPartId, MotorPartDescript
     material: 'Zušlechtěná konstrukční ocel (42CrMo4 / C45) + těsné pero',
     functionSummary:
       'Přenáší užitečný výstupní moment M_shaft na připojenou zátěž dle pohybové rovnice J·dω/dt = M_e − M_mech_ztr − M_zátěž − M_brzda. Asymetrické pero na čepu usnadňuje kontrolu směru otáčení.',
-    explodeOffset: [0.29, 0, 0],
+    explodeOffset: [0.39, 0, 0],
     spinsWithRotor: true,
     spinSpeedFactor: 1,
   },

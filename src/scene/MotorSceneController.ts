@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { MotorPartId, MotorTelemetryState } from '../contracts/MotorState';
 import { buildLabWorkbench, type LabWorkbenchRig } from './labWorkbench';
 import { MagneticFieldVisual } from './magneticFieldVisual';
@@ -22,6 +23,7 @@ export class MotorSceneController {
   private readonly fieldVisual: MagneticFieldVisual;
   private readonly powerFlowArrows: PowerFlowArrows;
   private readonly workbench: LabWorkbenchRig;
+  private readonly envRenderTarget: THREE.WebGLRenderTarget;
 
   private targetExplodeFactor = 0;
   private currentExplodeFactor = 0;
@@ -60,6 +62,14 @@ export class MotorSceneController {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1220);
+
+    // One-time PMREM RoomEnvironment for crisp metallic PBR reflections (zero extra draw calls)
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    const roomEnvironment = new RoomEnvironment();
+    this.envRenderTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
+    roomEnvironment.dispose();
+    pmremGenerator.dispose();
 
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.02, 40);
     this.camera.position.set(0.54, 0.34, 0.62);
@@ -141,6 +151,14 @@ export class MotorSceneController {
     this.controls.update();
   }
 
+  focusTerminalBox(): void {
+    const liftY =
+      MOTOR_PARTS_CATALOG.terminal_box.explodeOffset[1] * this.currentExplodeFactor;
+    this.camera.position.set(0.16, 0.38 + liftY, 0.22);
+    this.controls.target.set(0, 0.145 + liftY, 0);
+    this.controls.update();
+  }
+
   getSceneAudit(): SceneBudgetReport {
     return auditSceneBudget(this.motorRoot);
   }
@@ -190,6 +208,8 @@ export class MotorSceneController {
     this.fieldVisual.dispose();
     this.powerFlowArrows.dispose();
     this.workbench.dispose();
+    this.scene.environment = null;
+    this.envRenderTarget.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
