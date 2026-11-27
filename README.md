@@ -90,7 +90,26 @@ tests/           # Automatizované testy (motorPhysics.test.ts, sceneBudget.test
 
 ---
 
+## Dokumentace projektu
+
+- [Metodika a pracovní list pro SPŠE](docs/METODIKA_SPSE.md) — laboratorní úlohy pro 3.–4. ročník (45 / 90 min).
+- [Fyzikální a matematický model](docs/physics.md) — T-schéma, skinefekt, `U/f`, DC brzdění a 9prvkový RK4 integrátor.
+- [Architektura aplikace](docs/ARCHITECTURE.md) — vrstvy, datový tok, 3D hierarchie pro *Exploded View* a WebXR (Meta Quest 3).
+- [AI Handover (Master Context)](docs/AI_HANDOVER.md) — kompaktní přehled modulů, kontraktů, invariantů a přidání presetu.
+- [Technický, fyzikální a WebXR audit](docs/AUDIT_REPORT.md) a [Audit fyziky a české terminologie](docs/PHYSICS_AND_TEXT_AUDIT.md) — nezávislé auditní zprávy.
+
+---
+
 ## Poznámka k datasetu a rozsahu modelu
 
 - Výchozí parametry v `src/physics/presets/siemens-1le1003-4kw.json` vycházejí ze štítkových cílů pro motor **Siemens SIMOTICS GP 1LE1003-1BB22-2AA4** (4 kW, 400 V D / 690 V Y, 50 Hz) se zdrojem označeným jako `"reference-dataset-spse"` (viz [docs/physics.md](docs/physics.md)).
 - **Mimo rozsah (neimplementováno):** magnetická saturace, teplotní drift odporů v reálném čase, spínací harmonické PWM střídače, prostorové harmonické drážkování a dq model 5. řádu.
+
+---
+
+## Licence, ochranné známky a transparentnost vývoje
+
+- **Zdrojový kód:** Šířeno pod licencí **MIT** (viz soubor [`LICENSE`](LICENSE)). Produkční sestavení využívá knihovny `Three.js` a `Zod` (obě pod licencí MIT).
+- **Výukové materiály (`docs/METODIKA_SPSE.md`, `docs/physics.md`):** Šířeno pod licencí **Creative Commons CC BY-SA 4.0** (Uveďte původ – Zachovejte licenci). Materiály lze volně kopírovat, tisknout a upravovat pro výuku při uvedení autora a zachování stejné licence.
+- **Ochranné známky:** Názvy *Siemens* a *SIMOTICS* jsou registrované ochranné známky společnosti Siemens AG. Tento projekt je nezávislý výukový simulátor využívající orientační štítkové parametry a není společností Siemens schválen ani podporován.
+- **Transparentnost vývoje (AI):** Zdrojový kód, testy a metodické podklady vznikly ve volném čase formou lidsky řízeného vývoje za asistence AI nástrojů. Samotná aplikace žádnou umělou inteligenci neobsahuje — běží na deterministickém fyzikálním modelu ověřeném nezávislým referenčním přepočtem a 44 automatizovanými testy.
