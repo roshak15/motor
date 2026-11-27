@@ -1,0 +1,95 @@
+{
+  "id": "siemens-1le1003-4kw",
+  "name": "Siemens SIMOTICS GP 4 kW (4pól, IE3)",
+  "manufacturer": "Siemens",
+  "designation": "1LE1003-1BB22-2AA4",
+  "standard": "ČSN EN IEC 60034",
+  "source": "reference-dataset-spse",
+  "nominalConnection": "D",
+  "nameplate": {
+    "ratedPowerW": 4000,
+    "ratedLineVoltageV": 400,
+    "ratedFrequencyHz": 50,
+    "polePairs": 2,
+    "ratedOmegaMechRadS": 152.89084247470328,
+    "ratedLineCurrentA": 7.9,
+    "ratedShaftTorqueNm": 26.2,
+    "ratedEfficiency": 0.886,
+    "ratedPowerFactor": 0.82,
+    "startingTorqueRatio": 2.5,
+    "breakdownTorqueRatio": 3.1,
+    "startingCurrentRatio": 6.8,
+    "rotorInertiaKgM2": 0.011
+  },
+  "circuit": {
+    "r1Ohm": 1.273047105242147,
+    "l1SigmaH": 0.0008452768241157734,
+    "rFeOhm": 1515.2854278068585,
+    "lMH": 0.1953132459416051,
+    "r2Prime0Ohm": 0.8381729500210663,
+    "l2SigmaPrime0H": 0.020431478532775854,
+    "kR": 0.5831906854466382,
+    "kX": 0.8800585830950907,
+    "mechLossNominalW": 60
+  },
+  "calibrationMeta": {
+    "seed": 0,
+    "calibratedAtIso": "2026-11-27T18:55:00.000Z",
+    "objectiveResidual": 0.000008725018359855266,
+    "anyAtBound": false,
+    "noLoadCurrentA": 3.7466575646587987,
+    "noLoadCurrentRatio": 0.4742604512226327,
+    "noLoadPowerFactor": 0.06089734354768142,
+    "breakdownSlip": 0.27096047614528773,
+    "bounds": {
+      "r1Ohm": {
+        "value": 1.273047105242147,
+        "min": 0.05,
+        "max": 5,
+        "atBound": false
+      },
+      "l1SigmaH": {
+        "value": 0.0008452768241157734,
+        "min": 0.0005,
+        "max": 0.05,
+        "atBound": false
+      },
+      "rFeOhm": {
+        "value": 1515.2854278068585,
+        "min": 100,
+        "max": 10000,
+        "atBound": false
+      },
+      "lMH": {
+        "value": 0.1953132459416051,
+        "min": 0.03,
+        "max": 0.6,
+        "atBound": false
+      },
+      "r2Prime0Ohm": {
+        "value": 0.8381729500210663,
+        "min": 0.05,
+        "max": 5,
+        "atBound": false
+      },
+      "l2SigmaPrime0H": {
+        "value": 0.020431478532775854,
+        "min": 0.0005,
+        "max": 0.05,
+        "atBound": false
+      },
+      "kR": {
+        "value": 0.5831906854466382,
+        "min": 0,
+        "max": 5,
+        "atBound": false
+      },
+      "kX": {
+        "value": 0.8800585830950907,
+        "min": 0,
+        "max": 6,
+        "atBound": false
+      }
+    }
+  }
+}
