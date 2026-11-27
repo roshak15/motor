@@ -6,6 +6,7 @@ import {
   type MotorPartId,
   type MotorTelemetryState,
   type RegenDissipationMode,
+  type SimulationConfig,
   type SimulationScenarioId,
   type SourceProfile,
   type SupplyMode,
@@ -31,6 +32,127 @@ export interface DesktopUiOptions {
   readonly onScenarioChange: (scenarioId: SimulationScenarioId) => void;
   readonly onRunningChange: (running: boolean) => void;
   readonly onReset: () => void;
+}
+
+export interface LiveSelectControl {
+  value: string;
+  addEventListener(type: string, listener: () => void): void;
+}
+
+export interface LiveCheckboxControl {
+  checked: boolean;
+  addEventListener(type: string, listener: () => void): void;
+}
+
+export interface LiveControlSyncTargets {
+  readonly supplySelect: LiveSelectControl;
+  readonly connectionSelect: LiveSelectControl;
+  readonly phaseSeqCheckbox: LiveCheckboxControl;
+  readonly autoZeroDiscCheckbox: LiveCheckboxControl;
+}
+
+export interface LiveControlSyncSnapshot {
+  readonly config: Pick<
+    SimulationConfig,
+    'supplyMode' | 'phaseSequence' | 'autoDisconnectAtZeroSpeed'
+  >;
+  readonly telemetry: Pick<MotorTelemetryState, 'connection'>;
+}
+
+/**
+ * Keeps live electrical/scenario controls synchronized with the simulator across
+ * automatic transitions (YD_START, PLUGGING_REVERSE, DC_INJECTION_STOP).
+ * Select updates are deferred while the user actively interacts with a dropdown,
+ * then reconciled immediately on blur (so lingering focus after a click never freezes UI).
+ */
+export class LiveControlSynchronizer {
+  private readonly targets: LiveControlSyncTargets;
+  private readonly getSnapshot: () => LiveControlSyncSnapshot;
+  private readonly getActiveElement: () => unknown;
+  private readonly activeSelects = new Set<LiveSelectControl>();
+  private readonly settledAfterChange = new Set<LiveSelectControl>();
+
+  constructor(
+    targets: LiveControlSyncTargets,
+    getSnapshot: () => LiveControlSyncSnapshot,
+    getActiveElement: () => unknown = () =>
+      typeof document !== 'undefined' ? document.activeElement : null,
+  ) {
+    this.targets = targets;
+    this.getSnapshot = getSnapshot;
+    this.getActiveElement = getActiveElement;
+
+    for (const select of [targets.supplySelect, targets.connectionSelect]) {
+      select.addEventListener('focus', () => {
+        this.settledAfterChange.delete(select);
+        this.activeSelects.add(select);
+      });
+      select.addEventListener('pointerdown', () => {
+        this.settledAfterChange.delete(select);
+        this.activeSelects.add(select);
+      });
+      select.addEventListener('keydown', () => {
+        this.settledAfterChange.delete(select);
+        this.activeSelects.add(select);
+      });
+      select.addEventListener('change', () => {
+        this.activeSelects.delete(select);
+        this.settledAfterChange.add(select);
+      });
+      select.addEventListener('blur', () => {
+        this.activeSelects.delete(select);
+        this.settledAfterChange.delete(select);
+        this.sync(false, select);
+      });
+    }
+
+    for (const checkbox of [targets.phaseSeqCheckbox, targets.autoZeroDiscCheckbox]) {
+      checkbox.addEventListener('blur', () => {
+        this.sync();
+      });
+    }
+  }
+
+  private isSelectBusy(select: LiveSelectControl, forceSelects: boolean, releasedSelect?: LiveSelectControl): boolean {
+    if (forceSelects || select === releasedSelect) {
+      return false;
+    }
+    if (this.activeSelects.has(select)) {
+      return true;
+    }
+    if (this.settledAfterChange.has(select)) {
+      return false;
+    }
+    return this.getActiveElement() === select;
+  }
+
+  sync(forceSelects = false, releasedSelect?: LiveSelectControl): void {
+    const { config, telemetry } = this.getSnapshot();
+    const { supplySelect, connectionSelect, phaseSeqCheckbox, autoZeroDiscCheckbox } = this.targets;
+
+    if (
+      !this.isSelectBusy(supplySelect, forceSelects, releasedSelect) &&
+      supplySelect.value !== config.supplyMode
+    ) {
+      supplySelect.value = config.supplyMode;
+    }
+
+    if (
+      !this.isSelectBusy(connectionSelect, forceSelects, releasedSelect) &&
+      connectionSelect.value !== telemetry.connection
+    ) {
+      connectionSelect.value = telemetry.connection;
+    }
+
+    const shouldReverse = config.phaseSequence === -1;
+    if (phaseSeqCheckbox.checked !== shouldReverse) {
+      phaseSeqCheckbox.checked = shouldReverse;
+    }
+
+    if (autoZeroDiscCheckbox.checked !== config.autoDisconnectAtZeroSpeed) {
+      autoZeroDiscCheckbox.checked = config.autoDisconnectAtZeroSpeed;
+    }
+  }
 }
 
 export class DesktopUiController {
@@ -82,6 +204,7 @@ export class DesktopUiController {
   private readonly inertiaLabelEl: HTMLElement;
   private readonly brakeCheckbox: HTMLInputElement;
   private readonly partSelect: HTMLSelectElement;
+  private readonly liveControlSync: LiveControlSynchronizer;
 
   constructor(options: DesktopUiOptions) {
     this.simulator = options.simulator;
@@ -315,6 +438,19 @@ export class DesktopUiController {
       this.partInfoCard.setSelectedPart(null, this.simulator.getTelemetry());
     });
 
+    this.liveControlSync = new LiveControlSynchronizer(
+      {
+        supplySelect: this.supplySelect,
+        connectionSelect: this.connectionSelect,
+        phaseSeqCheckbox: this.phaseSeqCheckbox,
+        autoZeroDiscCheckbox: this.autoZeroDiscCheckbox,
+      },
+      () => ({
+        config: this.simulator.getConfig(),
+        telemetry: this.simulator.getTelemetry(),
+      }),
+    );
+
     this.bindEvents(options);
     this.syncControlsFromSimulator();
   }
@@ -409,6 +545,11 @@ export class DesktopUiController {
     const desc = SCENARIO_DESCRIPTIONS_CS[c.scenarioId];
     this.scenarioDescTitleEl.textContent = desc.title;
     this.scenarioDescTextEl.textContent = desc.summary;
+    this.liveControlSync.sync(true);
+  }
+
+  syncLiveControlsFromSimulator(): void {
+    this.liveControlSync.sync();
   }
 
   pushOscilloscopeSample(telemetry: MotorTelemetryState): void {
@@ -429,6 +570,7 @@ export class DesktopUiController {
     this.oscilloscope.render(telemetry);
     this.telemetryTable.update(telemetry);
     this.partInfoCard.update(telemetry);
+    this.syncLiveControlsFromSimulator();
     this.modePillEl.textContent = `${OPERATING_MODE_LABELS_CS[telemetry.operatingMode]} (${telemetry.connection})`;
     this.switchYdBtn.disabled = !(telemetry.k_conn === 3 && telemetry.supplyMode === 'AC');
 

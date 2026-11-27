@@ -96,6 +96,11 @@ export class MotorSimulator {
       ...this.config,
       ...patch,
     });
+    this.scenarioController.onExternalConfigPatch(
+      patch,
+      this.config,
+      this.state[RK4_STATE_INDEX.OMEGA_M]!,
+    );
     if (!this.config.holdingBrakeEnabled) {
       this.isHoldingBrakeEngaged = false;
       this.isHoldingBrakeLocked = false;

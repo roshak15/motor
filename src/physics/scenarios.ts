@@ -13,6 +13,7 @@ import {
   HOLDING_BRAKE_MAX_TORQUE_NM,
   HOIST_TORQUE_RANGE_NM,
   LOAD_INERTIA_RANGE_KG_M2,
+  LOW_FREQ_CUTOFF_HZ,
   NOMINAL_LOAD_TORQUE_NM,
   PLUGGING_REVERSE_AT_S,
   REFERENCE_PRESET_META,
@@ -191,6 +192,7 @@ export class ScenarioController {
   private pluggingReversed = false;
   private pluggingZeroArmed = false;
   private dcInjected = false;
+  private dcAutoCancelled = false;
 
   reset(): void {
     this.ydPendingSwitch = false;
@@ -199,6 +201,50 @@ export class ScenarioController {
     this.pluggingReversed = false;
     this.pluggingZeroArmed = false;
     this.dcInjected = false;
+    this.dcAutoCancelled = false;
+  }
+
+  /**
+   * Handles external manual configuration patches from MotorSimulator.setConfig().
+   * Internal step transitions inside onStepStart/onStepEnd never call this method,
+   * so automatic scenarios do not cancel themselves.
+   *
+   * Manual interventions during the Y -> D 40 ms OPEN dead time:
+   * - manual 'OPEN' (even OPEN -> OPEN during dead time) or 'DC_INJECTION' cancels the
+   *   pending close into D and keeps the selected supply mode;
+   * - manual 'AC' overrides the remaining dead time and immediately energizes the motor
+   *   in its currently valid connection state;
+   * - manual k_conn change cancels the pending Y -> D transition.
+   */
+  onExternalConfigPatch(
+    patch: Partial<SimulationConfig>,
+    nextConfig: SimulationConfig,
+    omegaMechRadS: number,
+  ): void {
+    const manualSupplyOverride = patch.supplyMode !== undefined;
+    const manualConnectionOverride = patch.k_conn !== undefined;
+
+    if (manualSupplyOverride || manualConnectionOverride) {
+      this.ydPendingSwitch = false;
+      this.ydDeadStepsRemaining = 0;
+      this.ydAutoCompleted = true;
+    }
+
+    if (manualSupplyOverride) {
+      this.dcAutoCancelled = true;
+      if (nextConfig.supplyMode !== 'AC') {
+        this.pluggingZeroArmed = false;
+      }
+    }
+
+    if (patch.phaseSequence !== undefined) {
+      const isActivePlugging =
+        nextConfig.supplyMode === 'AC' &&
+        nextConfig.frequencyHz >= LOW_FREQ_CUTOFF_HZ &&
+        Math.abs(omegaMechRadS) > nextConfig.holdingBrakeLockSpeedRadS &&
+        omegaMechRadS * nextConfig.phaseSequence < 0;
+      this.pluggingZeroArmed = isActivePlugging;
+    }
   }
 
   requestYdSwitch(config: SimulationConfig): SimulationConfig {
@@ -256,7 +302,12 @@ export class ScenarioController {
     }
 
     // 3. DC_INJECTION_STOP activation at t = 2.0 s
-    if (next.scenarioId === 'DC_INJECTION_STOP' && !this.dcInjected) {
+    if (
+      next.scenarioId === 'DC_INJECTION_STOP' &&
+      !this.dcInjected &&
+      !this.dcAutoCancelled &&
+      next.supplyMode === 'AC'
+    ) {
       const dcStep = Math.round(DC_INJECTION_START_AT_S / dt);
       if (stepIndex >= dcStep) {
         this.dcInjected = true;
@@ -291,23 +342,22 @@ export class ScenarioController {
       this.ydDeadStepsRemaining -= 1;
     }
 
-    if (
-      this.pluggingZeroArmed &&
-      next.autoDisconnectAtZeroSpeed &&
-      next.supplyMode === 'AC'
-    ) {
+    if (this.pluggingZeroArmed && next.supplyMode === 'AC') {
       const crossedZero =
         (omegaPrevRadS > 0 && omegaCurrRadS <= 0) ||
         (omegaPrevRadS < 0 && omegaCurrRadS >= 0);
       if (crossedZero || Math.abs(omegaCurrRadS) <= next.holdingBrakeLockSpeedRadS) {
         this.pluggingZeroArmed = false;
-        next = { ...next, supplyMode: 'OPEN' };
+        if (next.autoDisconnectAtZeroSpeed) {
+          next = { ...next, supplyMode: 'OPEN' };
+        }
       }
     }
 
     if (
       next.scenarioId === 'DC_INJECTION_STOP' &&
       this.dcInjected &&
+      !this.dcAutoCancelled &&
       next.supplyMode === 'DC_INJECTION' &&
       Math.abs(omegaCurrRadS) <= next.holdingBrakeLockSpeedRadS
     ) {

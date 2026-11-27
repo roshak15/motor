@@ -736,3 +736,218 @@ describe('5. Power/energy conservation & unambiguous 4th-order RK4 convergence',
     expect(pts.find((p) => p.omegaMechRadS === 180)!.electricalInputPowerW).toBeLessThan(0);
   });
 });
+
+describe('6. Batch 1 regressions: manual command priority (F-01) and manual plugging zero-disconnect (F-02)', () => {
+  it('F-01: keeps manual OPEN (OPEN -> OPEN) and allows immediate manual AC override during Y -> D dead time', () => {
+    const simOpen = new MotorSimulator(preset);
+    simOpen.loadScenario('YD_START');
+    simOpen.advance(1.51);
+    expect(simOpen.getTelemetry().supplyMode).toBe('OPEN');
+    expect(simOpen.getTelemetry().k_conn).toBe(3);
+
+    simOpen.setConfig({ supplyMode: 'OPEN' });
+    simOpen.advance(0.10);
+    expect(simOpen.getConfig().supplyMode).toBe('OPEN');
+    expect(simOpen.getTelemetry().supplyMode).toBe('OPEN');
+    expect(simOpen.getTelemetry().k_conn).toBe(3);
+
+    const simAc = new MotorSimulator(preset);
+    simAc.loadScenario('YD_START');
+    simAc.advance(1.51);
+    expect(simAc.getTelemetry().supplyMode).toBe('OPEN');
+    expect(simAc.getTelemetry().k_conn).toBe(3);
+
+    simAc.setConfig({ supplyMode: 'AC' });
+    expect(simAc.getTelemetry().supplyMode).toBe('AC');
+    expect(simAc.getTelemetry().k_conn).toBe(3);
+    simAc.step();
+    expect(simAc.getTelemetry().supplyMode).toBe('AC');
+    expect(simAc.getTelemetry().k_conn).toBe(3);
+    simAc.advance(0.10);
+    expect(simAc.getTelemetry().supplyMode).toBe('AC');
+    expect(simAc.getTelemetry().k_conn).toBe(3);
+  });
+
+  it('F-01: keeps manual DC_INJECTION during Y -> D 40 ms dead time', () => {
+    const sim = new MotorSimulator(preset);
+    sim.loadScenario('YD_START');
+    sim.advance(1.51);
+    expect(sim.getTelemetry().supplyMode).toBe('OPEN');
+
+    sim.setConfig({ supplyMode: 'DC_INJECTION' });
+    expect(sim.getTelemetry().supplyMode).toBe('DC_INJECTION');
+    sim.step();
+    expect(sim.getTelemetry().supplyMode).toBe('DC_INJECTION');
+    sim.advance(0.10);
+    expect(sim.getTelemetry().supplyMode).toBe('DC_INJECTION');
+  });
+
+  it('F-01: permanently cancels DC_INJECTION_STOP timer on manual supply override without resurrection on later AC', () => {
+    const sim = new MotorSimulator(preset);
+    sim.loadScenario('DC_INJECTION_STOP');
+    sim.advance(1.0);
+    sim.setConfig({ supplyMode: 'OPEN' });
+
+    sim.advance(1.1);
+    expect(sim.getTelemetry().simTimeS).toBeCloseTo(2.1, 9);
+    expect(sim.getTelemetry().supplyMode).toBe('OPEN');
+
+    sim.advance(0.1);
+    expect(sim.getTelemetry().simTimeS).toBeCloseTo(2.2, 9);
+    sim.setConfig({ supplyMode: 'AC' });
+    sim.advance(0.1);
+    expect(sim.getTelemetry().supplyMode).toBe('AC');
+  });
+
+  it('F-01: preserves untouched YD_START automation Y -> 40 ms OPEN -> D', () => {
+    const sim = new MotorSimulator(preset);
+    sim.loadScenario('YD_START');
+    sim.advance(1.49);
+    expect(sim.getTelemetry().k_conn).toBe(3);
+    expect(sim.getTelemetry().connection).toBe('Y');
+    expect(sim.getTelemetry().supplyMode).toBe('AC');
+
+    let openSteps = 0;
+    const windowSteps = Math.round((1.56 - 1.49) / sim.getConfig().timeStepS);
+    expect(windowSteps).toBe(140);
+    for (let i = 0; i < windowSteps; i++) {
+      sim.step();
+      if (sim.getTelemetry().supplyMode === 'OPEN') {
+        openSteps += 1;
+      }
+    }
+
+    expect(openSteps).toBe(80);
+    expect(sim.getTelemetry().k_conn).toBe(1);
+    expect(sim.getTelemetry().connection).toBe('D');
+    expect(sim.getTelemetry().supplyMode).toBe('AC');
+  });
+
+  it('F-02: disconnects at zero speed on manual reversal in both polarities, restarts cleanly, and disarms on OPEN', () => {
+    // 1) DOL_START +1 -> -1 with autoDisconnectAtZeroSpeed: true, then clean restart
+    const simDol = new MotorSimulator(preset);
+    simDol.loadScenario('DOL_START', { autoDisconnectAtZeroSpeed: true });
+    simDol.advance(2.0);
+    expect(simDol.getTelemetry().omegaMechRadS).toBeGreaterThan(140);
+
+    simDol.setConfig({ phaseSequence: -1 });
+    let openedDol = false;
+    const maxSteps = Math.round(5.0 / simDol.getConfig().timeStepS);
+    for (let i = 0; i < maxSteps; i++) {
+      simDol.step();
+      if (simDol.getTelemetry().supplyMode === 'OPEN') {
+        openedDol = true;
+        expect(Math.abs(simDol.getTelemetry().omegaMechRadS)).toBeLessThanOrEqual(1.0);
+        break;
+      }
+    }
+    expect(openedDol).toBe(true);
+    simDol.step();
+    expect(simDol.getTelemetry().operatingMode).toBe('STOPPED');
+
+    simDol.setConfig({ supplyMode: 'AC' });
+    simDol.advance(2.0);
+    expect(simDol.getTelemetry().supplyMode).toBe('AC');
+    expect(simDol.getTelemetry().omegaMechRadS).toBeLessThan(-140);
+
+    // 2) MANUAL: +1 -> -1, restart, then -1 -> +1, restart
+    const simManual = new MotorSimulator(preset);
+    simManual.loadScenario('MANUAL', {
+      supplyMode: 'AC',
+      sourceProfile: 'GRID_DIRECT',
+      k_conn: 1,
+      frequencyHz: 50,
+      configuredLineVoltageV: 400,
+      phaseSequence: 1,
+      loadProfile: 'QUADRATIC_FAN',
+      loadTorqueSetpointNm: 26.2,
+      autoDisconnectAtZeroSpeed: true,
+    });
+    simManual.advance(2.0);
+    expect(simManual.getTelemetry().omegaMechRadS).toBeGreaterThan(140);
+
+    simManual.setConfig({ phaseSequence: -1 });
+    let openedFwdToRev = false;
+    for (let i = 0; i < maxSteps; i++) {
+      simManual.step();
+      if (simManual.getTelemetry().supplyMode === 'OPEN') {
+        openedFwdToRev = true;
+        expect(Math.abs(simManual.getTelemetry().omegaMechRadS)).toBeLessThanOrEqual(1.0);
+        break;
+      }
+    }
+    expect(openedFwdToRev).toBe(true);
+    simManual.step();
+    expect(simManual.getTelemetry().operatingMode).toBe('STOPPED');
+
+    simManual.setConfig({ supplyMode: 'AC' });
+    simManual.advance(2.0);
+    expect(simManual.getTelemetry().supplyMode).toBe('AC');
+    expect(simManual.getTelemetry().omegaMechRadS).toBeLessThan(-140);
+
+    simManual.setConfig({ phaseSequence: 1 });
+    let openedRevToFwd = false;
+    for (let i = 0; i < maxSteps; i++) {
+      simManual.step();
+      if (simManual.getTelemetry().supplyMode === 'OPEN') {
+        openedRevToFwd = true;
+        expect(Math.abs(simManual.getTelemetry().omegaMechRadS)).toBeLessThanOrEqual(1.0);
+        break;
+      }
+    }
+    expect(openedRevToFwd).toBe(true);
+    simManual.step();
+    expect(simManual.getTelemetry().operatingMode).toBe('STOPPED');
+
+    simManual.setConfig({ supplyMode: 'AC' });
+    simManual.advance(2.0);
+    expect(simManual.getTelemetry().supplyMode).toBe('AC');
+    expect(simManual.getTelemetry().omegaMechRadS).toBeGreaterThan(140);
+
+    // 3) Disarm on manual supplyMode change away from AC
+    const simDisarm = new MotorSimulator(preset);
+    simDisarm.loadScenario('DOL_START', { autoDisconnectAtZeroSpeed: true });
+    simDisarm.advance(2.0);
+    simDisarm.setConfig({ phaseSequence: -1 });
+    simDisarm.setConfig({ supplyMode: 'OPEN' });
+    simDisarm.advance(5.0);
+    expect(Math.abs(simDisarm.getTelemetry().omegaMechRadS)).toBeLessThanOrEqual(0.5);
+
+    simDisarm.setConfig({ supplyMode: 'AC' });
+    simDisarm.advance(2.0);
+    expect(simDisarm.getTelemetry().supplyMode).toBe('AC');
+    expect(simDisarm.getTelemetry().omegaMechRadS).toBeLessThan(-140);
+  });
+
+  it('F-02: disarms when reversal is aborted mid-braking and runs through zero to -n_N when autoDisconnectAtZeroSpeed is false', () => {
+    const simAbort = new MotorSimulator(preset);
+    simAbort.loadScenario('DOL_START', { autoDisconnectAtZeroSpeed: true });
+    simAbort.advance(2.0);
+    simAbort.setConfig({ phaseSequence: -1 });
+
+    const maxSteps = Math.round(5.0 / simAbort.getConfig().timeStepS);
+    for (let i = 0; i < maxSteps; i++) {
+      simAbort.step();
+      if (simAbort.getTelemetry().omegaMechRadS < 100) {
+        break;
+      }
+    }
+    expect(simAbort.getTelemetry().omegaMechRadS).toBeGreaterThan(20);
+    expect(simAbort.getTelemetry().operatingMode).toBe('PLUGGING_BRAKING');
+
+    simAbort.setConfig({ phaseSequence: 1 });
+    simAbort.advance(2.0);
+    expect(simAbort.getTelemetry().supplyMode).toBe('AC');
+    expect(relErr(radSToRpm(simAbort.getTelemetry().omegaMechRadS), 1460)).toBeLessThanOrEqual(0.01);
+
+    const simNoDisc = new MotorSimulator(preset);
+    simNoDisc.loadScenario('DOL_START', { autoDisconnectAtZeroSpeed: false });
+    simNoDisc.advance(2.0);
+    simNoDisc.setConfig({ phaseSequence: -1 });
+    simNoDisc.advance(3.0);
+    expect(simNoDisc.getTelemetry().supplyMode).toBe('AC');
+    expect(relErr(radSToRpm(simNoDisc.getTelemetry().omegaMechRadS), -1460)).toBeLessThanOrEqual(
+      0.01,
+    );
+  });
+});
