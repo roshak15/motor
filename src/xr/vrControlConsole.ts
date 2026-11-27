@@ -1,13 +1,25 @@
 import * as THREE from 'three';
 import type { MotorTelemetryState, SimulationConfig } from '../contracts/MotorState';
 import {
+  drawLabelWithSubscripts,
   formatCz,
   formatNullableCz,
-  OPERATING_MODE_LABELS_CS,
   radSToRpm,
   ratioToPercent,
   wattsToKw,
 } from '../ui/formatters';
+import {
+  formatConnectionSymbol,
+  NBSP,
+  OPERATING_MODE_LABELS_CS,
+  SUPPLY_MODE_LABELS_CS,
+} from '../ui/labelsCs';
+
+export function formatVrConsoleHeader(
+  tel: Pick<MotorTelemetryState, 'connection' | 'supplyMode'>,
+): string {
+  return `${formatConnectionSymbol(tel.connection)} · ${SUPPLY_MODE_LABELS_CS[tel.supplyMode]}`;
+}
 
 export const CONSOLE_REDRAW_HZ = 12;
 
@@ -69,18 +81,18 @@ interface SliderDef extends RectZone {
 }
 
 const BUTTONS: readonly ButtonDef[] = [
-  { id: 'start', x: 32, y: 84, w: 180, h: 64, label: 'START (AC)' },
-  { id: 'stop', x: 226, y: 84, w: 180, h: 64, label: 'STOP (OPEN)' },
-  { id: 'yd', x: 420, y: 84, w: 180, h: 64, label: 'Y ↔ D' },
+  { id: 'start', x: 32, y: 84, w: 180, h: 64, label: 'ZAPNOUT (AC)' },
+  { id: 'stop', x: 226, y: 84, w: 180, h: 64, label: 'VYPNOUT' },
+  { id: 'yd', x: 420, y: 84, w: 180, h: 64, label: 'Y ↔ Δ' },
   { id: 'reverse', x: 614, y: 84, w: 180, h: 64, label: 'Reverzace' },
   { id: 'dc', x: 808, y: 84, w: 184, h: 64, label: 'DC brzda' },
 ];
 
 const SLIDERS: readonly SliderDef[] = [
   { id: 'freq', x: 32, y: 190, w: 460, h: 52, label: 'Frekvence f_1' },
-  { id: 'load', x: 532, y: 190, w: 460, h: 52, label: 'Zátěž M_load' },
+  { id: 'load', x: 532, y: 190, w: 460, h: 52, label: 'Zátěž M_zát' },
   { id: 'explode', x: 32, y: 282, w: 460, h: 52, label: 'Rozložit motor' },
-  { id: 'slowmo', x: 532, y: 282, w: 460, h: 52, label: 'Slow-Motion' },
+  { id: 'slowmo', x: 532, y: 282, w: 460, h: 52, label: 'Zpomalení' },
 ];
 
 function hitTest(zone: RectZone, px: number, py: number): boolean {
@@ -326,12 +338,12 @@ export class VrControlConsole {
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 26px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('Ovládací pult — 3fázový asynchronní motor (VR)', 32, 46);
+    ctx.fillText('Ovládací pult – trojfázový asynchronní motor (VR)', 32, 46);
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText(`${tel.connection} · ${tel.supplyMode}`, CANVAS_W - 32, 46);
+    ctx.fillText(formatVrConsoleHeader(tel), CANVAS_W - 32, 46);
 
     // Buttons
     for (let i = 0; i < BUTTONS.length; i++) {
@@ -354,7 +366,7 @@ export class VrControlConsole {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const label =
-        btn.id === 'yd' ? `Zapojení: ${tel.connection}` : btn.label;
+        btn.id === 'yd' ? `Zapojení: ${formatConnectionSymbol(tel.connection)}` : btn.label;
       ctx.fillText(label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
     }
 
@@ -376,18 +388,18 @@ export class VrControlConsole {
       if (sl.id === 'freq') {
         norm = freqTarget / 80;
         if (isVfd) {
-          valText = `${formatCz(freqTarget, 1)} Hz`;
+          valText = `${formatCz(freqTarget, 1)}${NBSP}Hz`;
         } else {
           titleText = 'Frekvence f_1 (pevná síť)';
-          valText = '50,0 Hz (zamčeno)';
+          valText = `50,0${NBSP}Hz (zamčeno)`;
           locked = true;
         }
       } else if (sl.id === 'load') {
         norm = (cfg.loadTorqueSetpointNm - minL) / (maxL - minL);
-        valText = `${formatCz(cfg.loadTorqueSetpointNm, 1)} Nm`;
+        valText = `${formatCz(cfg.loadTorqueSetpointNm, 1)}${NBSP}Nm`;
       } else if (sl.id === 'explode') {
         norm = explode;
-        valText = `${Math.round(explode * 100)} %`;
+        valText = `${Math.round(explode * 100)}${NBSP}%`;
       } else {
         norm = (cfg.timeScale - 0.02) / 0.98;
         valText = `${formatCz(cfg.timeScale, 2)}×`;
@@ -395,10 +407,9 @@ export class VrControlConsole {
       const hovered = !locked && this.hoveredControl === sl.id;
 
       ctx.fillStyle = locked ? '#94a3b8' : '#cbd5e1';
-      ctx.font = 'bold 19px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(titleText, sl.x, sl.y - 6);
+      drawLabelWithSubscripts(ctx, titleText, sl.x, sl.y - 6, 19, 'system-ui, sans-serif', 'bold');
       ctx.textAlign = 'right';
+      ctx.font = 'bold 19px system-ui, sans-serif';
       ctx.fillStyle = locked ? '#94a3b8' : '#38bdf8';
       ctx.fillText(valText, sl.x + sl.w, sl.y - 6);
 
@@ -424,28 +435,51 @@ export class VrControlConsole {
     ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.fillText(`Stav: ${OPERATING_MODE_LABELS_CS[tel.operatingMode]}`, 52, 404);
 
-    ctx.font = '20px monospace';
     ctx.fillStyle = '#e2e8f0';
+    const isDc = tel.supplyMode === 'DC_INJECTION';
+    const colA = 52;
+    const colB = 385;
+    const colC = 710;
+
+    let xPos = drawLabelWithSubscripts(ctx, 'n = ', colA, 446, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(radSToRpm(tel.omegaMechRadS), 1)}${NBSP}min⁻¹`, xPos, 446);
+    xPos = drawLabelWithSubscripts(ctx, 'n_0 = ', colB, 446, 20, 'monospace', '');
     ctx.fillText(
-      `n   = ${formatCz(radSToRpm(tel.omegaMechRadS), 1)} min⁻¹     n_0 = ${formatNullableCz(tel.syncSpeedRadS, 1, radSToRpm)} min⁻¹     s = ${formatNullableCz(tel.slip, 2, ratioToPercent)} %`,
-      52,
+      tel.syncSpeedRadS !== null
+        ? `${formatNullableCz(tel.syncSpeedRadS, 1, radSToRpm)}${NBSP}min⁻¹`
+        : '–',
+      xPos,
       446,
     );
+    xPos = drawLabelWithSubscripts(ctx, 's = ', colC, 446, 20, 'monospace', '');
     ctx.fillText(
-      `U   = ${formatCz(tel.voltageLineRmsV, 1)} V          I_1 = ${formatCz(tel.currentLineRmsA, 2)} A          f_1 = ${formatCz(tel.statorFrequencyHz, 1)} Hz`,
-      52,
-      484,
+      tel.slip !== null ? `${formatNullableCz(tel.slip, 2, ratioToPercent)}${NBSP}%` : '–',
+      xPos,
+      446,
     );
+
+    xPos = drawLabelWithSubscripts(ctx, isDc ? 'U_DC = ' : 'U = ', colA, 484, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(tel.voltageLineRmsV, 1)}${NBSP}V`, xPos, 484);
+    xPos = drawLabelWithSubscripts(ctx, isDc ? 'I_DC = ' : 'I_1 = ', colB, 484, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(tel.currentLineRmsA, 2)}${NBSP}A`, xPos, 484);
+    xPos = drawLabelWithSubscripts(ctx, 'f_1 = ', colC, 484, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(tel.statorFrequencyHz, 1)}${NBSP}Hz`, xPos, 484);
+
+    xPos = drawLabelWithSubscripts(ctx, 'M_e = ', colA, 522, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(tel.electromagneticTorqueNm, 2)}${NBSP}Nm`, xPos, 522);
+    xPos = drawLabelWithSubscripts(ctx, 'P_1 = ', colB, 522, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(wattsToKw(tel.electricalInputPowerW), 3)}${NBSP}kW`, xPos, 522);
+    xPos = drawLabelWithSubscripts(ctx, 'η = ', colC, 522, 20, 'monospace', '');
     ctx.fillText(
-      `M_e = ${formatCz(tel.electromagneticTorqueNm, 2)} Nm        P_1 = ${formatCz(wattsToKw(tel.electricalInputPowerW), 3)} kW       η   = ${formatNullableCz(tel.efficiency, 1, ratioToPercent)} %`,
-      52,
+      tel.efficiency !== null ? `${formatNullableCz(tel.efficiency, 1, ratioToPercent)}${NBSP}%` : '–',
+      xPos,
       522,
     );
-    ctx.fillText(
-      `M_s = ${formatCz(tel.shaftTorqueNm, 2)} Nm        cos φ = ${formatNullableCz(tel.powerFactor, 3)}`,
-      52,
-      560,
-    );
+
+    xPos = drawLabelWithSubscripts(ctx, 'M_2 = ', colA, 560, 20, 'monospace', '');
+    ctx.fillText(`${formatCz(tel.shaftTorqueNm, 2)}${NBSP}Nm`, xPos, 560);
+    xPos = drawLabelWithSubscripts(ctx, 'cos φ = ', colB, 560, 20, 'monospace', '');
+    ctx.fillText(formatNullableCz(tel.powerFactor, 3), xPos, 560);
 
     let statusLine = '';
     if (tel.isNetPowerExporting) statusLine += 'EXPORT VÝKONU  ';

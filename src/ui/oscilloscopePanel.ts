@@ -1,5 +1,5 @@
 import type { MotorTelemetryState } from '../contracts/MotorState';
-import { formatCz, radSToRpm, wattsToKw } from './formatters';
+import { drawLabelWithSubscripts, formatCz, NBSP, radSToRpm, wattsToKw } from './formatters';
 
 interface MutableOscSample {
   simTimeS: number;
@@ -147,21 +147,34 @@ export class OscilloscopePanel {
     this.drawChannelTrace(ctx, oldestIdx, tMin, padL, plotW, yZero, plotH, dpr, '#f59e0b', 65, 2);
     this.drawChannelTrace(ctx, oldestIdx, tMin, padL, plotW, yZero, plotH, dpr, '#f472b6', 20, 3);
 
-    ctx.font = `${10 * dpr}px system-ui, sans-serif`;
-    ctx.textAlign = 'left';
+    const legendPx = 10 * dpr;
+    const legendY = 14 * dpr;
+    const col0 = padL;
+    const col1 = padL + 0.25 * plotW;
+    const col2 = padL + 0.50 * plotW;
+    const col3 = padL + 0.75 * plotW;
+
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`n: ${formatCz(radSToRpm(latest.omegaMechRadS), 0)} min⁻¹`, padL, 14 * dpr);
+    const x0 = drawLabelWithSubscripts(ctx, 'n: ', col0, legendY, legendPx, 'system-ui, sans-serif', '');
+    ctx.fillText(`${formatCz(radSToRpm(latest.omegaMechRadS), 0)}${NBSP}min⁻¹`, x0, legendY);
+
     ctx.fillStyle = '#10b981';
-    ctx.fillText(`M_e: ${formatCz(latest.electromagneticTorqueNm, 1)} Nm`, padL + 110 * dpr, 14 * dpr);
+    const x1 = drawLabelWithSubscripts(ctx, 'M_e: ', col1, legendY, legendPx, 'system-ui, sans-serif', '');
+    ctx.fillText(`${formatCz(latest.electromagneticTorqueNm, 1)}${NBSP}Nm`, x1, legendY);
+
     ctx.fillStyle = '#f59e0b';
-    ctx.fillText(`I: ${formatCz(latest.currentLineRmsA, 1)} A`, padL + 218 * dpr, 14 * dpr);
+    const x2 = drawLabelWithSubscripts(ctx, 'I_1: ', col2, legendY, legendPx, 'system-ui, sans-serif', '');
+    ctx.fillText(`${formatCz(latest.currentLineRmsA, 1)}${NBSP}A`, x2, legendY);
+
     ctx.fillStyle = '#f472b6';
-    ctx.fillText(`P_1: ${formatCz(wattsToKw(latest.electricalInputPowerW), 2)} kW`, padL + 286 * dpr, 14 * dpr);
+    const x3 = drawLabelWithSubscripts(ctx, 'P_1: ', col3, legendY, legendPx, 'system-ui, sans-serif', '');
+    ctx.fillText(`${formatCz(wattsToKw(latest.electricalInputPowerW), 2)}${NBSP}kW`, x3, legendY);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${formatCz(tMin, 1)} s`, padL, h - 6 * dpr);
+    ctx.textAlign = 'left';
+    ctx.fillText(`${formatCz(tMin, 1)}${NBSP}s`, padL, h - 6 * dpr);
     ctx.textAlign = 'right';
-    ctx.fillText(`${formatCz(tMax, 1)} s`, padL + plotW, h - 6 * dpr);
+    ctx.fillText(`${formatCz(tMax, 1)}${NBSP}s`, padL + plotW, h - 6 * dpr);
   }
 
   private drawChannelTrace(

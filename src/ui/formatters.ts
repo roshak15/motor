@@ -1,8 +1,6 @@
-import type {
-  LoadProfileType,
-  MotorOperatingMode,
-  SimulationScenarioId,
-} from '../contracts/MotorState';
+import { NBSP } from './labelsCs';
+
+export * from './labelsCs';
 
 const RAD_S_TO_RPM = 60 / (2 * Math.PI);
 
@@ -23,8 +21,9 @@ export function joulesToKj(joules: number): number {
 }
 
 export function formatCz(value: number, digits = 2): string {
-  const cleaned = Math.abs(value) < Math.pow(10, -(digits + 2)) ? 0 : value;
-  return cleaned.toFixed(digits).replace('.', ',');
+  const raw = value.toFixed(digits);
+  const normalized = Number(raw) === 0 ? (0).toFixed(digits) : raw;
+  return normalized.replace('.', ',').replace('-', '−');
 }
 
 export function formatNullableCz(
@@ -39,59 +38,147 @@ export function formatNullableCz(
   return formatCz(scaled, digits);
 }
 
-export const OPERATING_MODE_LABELS_CS: Readonly<Record<MotorOperatingMode, string>> = {
-  STOPPED: 'Stroj v klidu',
-  COASTING: 'Doběh (bez napájení)',
-  DC_BRAKING: 'DC brzdění (stejnosměrný proud)',
-  PLUGGING_BRAKING: 'Brzdění protiproudem',
-  REGEN_BRAKING: 'Generátorické / rekuperační brzdění',
-  NO_LOAD_NEAR_SYNC: 'Chod naprázdno u synchronismu',
-  MOTORING: 'Motorický chod',
-};
-
-export const LOAD_PROFILE_LABELS_CS: Readonly<Record<LoadProfileType, string>> = {
-  CONSTANT_PASSIVE: 'Konstantní pasivní (třecí brzda)',
-  LINEAR_VISCOUS: 'Lineární viskózní (kalibrační dynamo)',
-  QUADRATIC_FAN: 'Kvadratická (ventilátor / čerpadlo)',
-  ACTIVE_HOIST: 'Aktivní břemeno (jeřáb / výtah)',
-};
-
-export interface ScenarioDescriptionCs {
-  readonly title: string;
-  readonly summary: string;
+/**
+ * Formats validator warning strings from physics schema to Czech typography
+ * (decimal comma, non-breaking space before units/%, and Greek η_N).
+ */
+export function formatPresetWarningCz(warning: string): string {
+  return warning
+    .replace(/(\d+)\.(\d+)/g, '$1,$2')
+    .replace(/\beta_N\b/g, 'η_N')
+    .replace(/(\d) %/g, `$1${NBSP}%`)
+    .replace(/(\d) (p\. b\.)/g, `$1${NBSP}$2`);
 }
 
-export const SCENARIO_DESCRIPTIONS_CS: Readonly<
-  Record<SimulationScenarioId, ScenarioDescriptionCs>
-> = {
-  DOL_START: {
-    title: 'Přímý rozběh (DOL, D)',
-    summary:
-      'Přímé připojení statoru v zapojení D na 400 V / 50 Hz proti jmenovité zátěži. Sledujte záběrový proud (≈ 6,8× I_N) a krátkodobé rotorové ztráty ΔP_Cu2.',
-  },
-  YD_START: {
-    title: 'Rozběh hvězda–trojúhelník (Y → D)',
-    summary:
-      'Motor se rozbíhá v Y (proud i moment klesají na 1/3) proti ventilátorové zátěži, po 1,5 s následuje 40 ms prodleva stykačů a přepnutí do D. Zkuste změnit zátěž na konstantní 26,2 Nm – v Y se nerozběhne.',
-  },
-  VFD_SCALAR_RAMP: {
-    title: 'Měnič U/f (rampa 0–80 Hz)',
-    summary:
-      'Skalární řízení U/f s rampou 25 Hz/s a boostem 12 V. Do 50 Hz je tok konstantní; nad 50 Hz (odbuzování) je napětí zastropováno na 400 V a moment zvratu klesá.',
-  },
-  PLUGGING_REVERSE: {
-    title: 'Reverzace / brzda protiproudem',
-    summary:
-      'Po 2,0 s se prohodí sled fází (s > 1). Zapnuté odpojení u nuly vypne stykač při průchodu nulou; bez něj se motor rozběhne opačným směrem.',
-  },
-  DC_INJECTION_STOP: {
-    title: 'Brzdění stejnosměrným proudem',
-    summary:
-      'Odpojení AC a vstřikování proudu I_DC do svorek U–V vytváří stojící pole (B_s stojí). Moment brzdí bez reverzace, ale v nule klesá na 0 Nm.',
-  },
-  MANUAL: {
-    title: 'Ruční laboratorní režim',
-    summary:
-      'Volné nastavování napájení, zapojení Y/D, frekvence f_1, sledu fází, zátěže, setrvačnosti J_load a přídržné brzdy.',
-  },
-};
+interface SubscriptSegment {
+  readonly text: string;
+  readonly isSubscript: boolean;
+}
+
+interface CachedFontPair {
+  readonly baseFont: string;
+  readonly subFont: string;
+  readonly subOffsetY: number;
+}
+
+const MAX_SEGMENT_CACHE_SIZE = 256;
+const SEGMENT_CACHE = new Map<string, readonly SubscriptSegment[]>();
+const FONT_CACHE = new Map<string, Map<string, Map<number, CachedFontPair>>>();
+
+function isSubscriptDelimiter(ch: string): boolean {
+  return (
+    ch === ' ' ||
+    ch === NBSP ||
+    ch === '(' ||
+    ch === ')' ||
+    ch === '=' ||
+    ch === ':' ||
+    ch === ',' ||
+    ch === '/' ||
+    ch === '·'
+  );
+}
+
+function getCachedSegments(label: string): readonly SubscriptSegment[] {
+  const cached = SEGMENT_CACHE.get(label);
+  if (cached) {
+    return cached;
+  }
+
+  const segments: SubscriptSegment[] = [];
+  let idx = 0;
+  while (idx < label.length) {
+    const under = label.indexOf('_', idx);
+    const baseText = under === -1 ? label.slice(idx) : label.slice(idx, under);
+    if (baseText.length > 0) {
+      segments.push({ text: baseText, isSubscript: false });
+    }
+    if (under === -1) {
+      break;
+    }
+    let endSub = under + 1;
+    while (endSub < label.length && !isSubscriptDelimiter(label[endSub]!)) {
+      endSub += 1;
+    }
+    const subText = label.slice(under + 1, endSub);
+    if (subText.length > 0) {
+      segments.push({ text: subText, isSubscript: true });
+    }
+    idx = endSub;
+  }
+
+  if (SEGMENT_CACHE.size >= MAX_SEGMENT_CACHE_SIZE) {
+    const oldestKey = SEGMENT_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      SEGMENT_CACHE.delete(oldestKey);
+    }
+  }
+  SEGMENT_CACHE.set(label, segments);
+  return segments;
+}
+
+function getCachedFontPair(
+  fontPx: number,
+  fontFamily: string,
+  fontWeight: string,
+): CachedFontPair {
+  let byFamily = FONT_CACHE.get(fontWeight);
+  if (!byFamily) {
+    byFamily = new Map();
+    FONT_CACHE.set(fontWeight, byFamily);
+  }
+  let bySize = byFamily.get(fontFamily);
+  if (!bySize) {
+    bySize = new Map();
+    byFamily.set(fontFamily, bySize);
+  }
+  let pair = bySize.get(fontPx);
+  if (!pair) {
+    const roundedBase = Math.max(1, Math.round(fontPx * 10) / 10);
+    const subPx = Math.max(1, Math.round(fontPx * 0.74 * 10) / 10);
+    const subOffsetY = Math.round(fontPx * 0.22);
+    const prefix = fontWeight ? `${fontWeight} ` : '';
+    pair = {
+      baseFont: `${prefix}${roundedBase}px ${fontFamily}`,
+      subFont: `${prefix}${subPx}px ${fontFamily}`,
+      subOffsetY,
+    };
+    bySize.set(fontPx, pair);
+  }
+  return pair;
+}
+
+/**
+ * Zero-allocation Canvas2D label renderer supporting `_`-delimited subscripts.
+ * Both parsed segments and CSS `ctx.font` strings are cached across frames.
+ */
+export function drawLabelWithSubscripts(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  x: number,
+  y: number,
+  fontPx: number,
+  fontFamily = 'system-ui, sans-serif',
+  fontWeight = 'bold',
+): number {
+  const segments = getCachedSegments(label);
+  const fontPair = getCachedFontPair(fontPx, fontFamily, fontWeight);
+
+  ctx.textAlign = 'left';
+  let cursorX = x;
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    if (seg.isSubscript) {
+      ctx.font = fontPair.subFont;
+      ctx.fillText(seg.text, cursorX, y + fontPair.subOffsetY);
+    } else {
+      ctx.font = fontPair.baseFont;
+      ctx.fillText(seg.text, cursorX, y);
+    }
+    cursorX += ctx.measureText(seg.text).width;
+  }
+
+  ctx.font = fontPair.baseFont;
+  return cursorX;
+}

@@ -95,6 +95,16 @@ Moment je v $\omega_m = 0$ nulový, vždy působí proti směru otáčení a ztr
 - Čistý mechanický výkon na hřídeli: $P_{\mathrm{mech,net}} = P_{\mathrm{mech}} - P_{\mathrm{mech,loss}}$, $M_{\mathrm{shaft}} = M_e - M_{\mathrm{mech,loss}}$.
 - Účiník $\cos\varphi = P_1 / (\sqrt{3} U_{\mathrm{line}} I_{\mathrm{line}})$ (oříznutý na $[-1, 1]$ kvůli zaokrouhlovacím chybám; v rekuperaci při $P_1 < 0$ nabývá záporných hodnot).
 - Účinnost $\eta = P_{\mathrm{mech,net}} / P_1$ pouze pokud $P_1 > 0 \land P_{\mathrm{mech,net}} > 0$, jinak `null`.
+- Relativní magnetický tok ve vzduchové mezeře (v `OPEN` nebo pro $f_1 < 0{,}05\text{ Hz}$ je roven `0`):
+  $$
+  \mathrm{airGapFluxRatio}_{\mathrm{AC}} = \frac{|\underline{U}_{\mathrm{gap}}|\,\sqrt{3 / k_{\mathrm{conn}}} / f_1}{U_{\mathrm{lineN}} / f_{1N}},
+  $$
+  kde čitatel vyjadřuje indukované napětí jednoho fyzického vinutí dělené frekvencí $f_1$ a jmenovatel $U_{\mathrm{lineN}} / f_{1N}$ ($400 / 50 = 8{,}0\text{ V/Hz}$) je jmenovitý vztažný poměr při jmenovitém zapojení D.
+- Okamžité proudy fyzických fázových vinutí $[i_{wU}, i_{wV}, i_{wW}]$ (v `OPEN` rovny $[0, 0, 0]$):
+  $$
+  i_{wk} = \sqrt{2}\,I_{\mathrm{winding}}\cos\!\left(p\,\theta_{\mathrm{field}} + \mathrm{phaseSequence}\cdot\varphi_I - k\,\frac{2\pi}{3}\right), \qquad k \in \{0, 1, 2\},
+  $$
+  kde $\varphi_I = \arg(\underline{I}_1)$ je fázový posun proudu vůči vztažné ose fázového napětí (v modelu se mezi zapojením Y a Δ nevnáší dodatečný fázový skok $+\pi/6$ sdruženého napětí $\underline{U}_{UV}$ vůči $\underline{U}_{UN}$).
 
 ---
 
@@ -104,7 +114,7 @@ Stejnosměrný proud $I_{\mathrm{DC}} \ge 0$ teče mezi svorkami **U a V** (svor
 - **Zapojení Y ($k_{\mathrm{conn}} = 3$):** Proud $I_{\mathrm{DC}}$ protéká sériově dvěma fyzickými fázovými vinutími ($Z_{\mathrm{winding}} = 3 Z_{\star,\mathrm{D}}$), tedy $i_U = +I_{\mathrm{DC}}$, $i_V = -I_{\mathrm{DC}}$, $i_W = 0$. Svorkové napětí je $U_{\mathrm{DC}} = 2 (3 R_1) I_{\mathrm{DC}} = 2 k_{\mathrm{conn}} R_1 I_{\mathrm{DC}}$; každé zatížené vinutí má $U_{\mathrm{winding}} = U_{\mathrm{DC}}/2$ a $I_{\mathrm{winding}} = I_{\mathrm{DC}}$.
 - **Zapojení D ($k_{\mathrm{conn}} = 1$):** Proud $I_{\mathrm{DC}}$ se dělí mezi přímou větev U–V (odpor $R_w = 3 R_1$) a sériovou větev dvou zbývajících fází (odpor $2 R_w = 6 R_1$), tedy v poměru $2/3 : 1/3$. Výsledný ekvivalentní odpor mezi svorkami U–V je $R_{\mathrm{eq}} = (R_w \parallel 2 R_w) = \frac{2}{3} R_w = 2 R_1 = 2 k_{\mathrm{conn}} R_1$, takže $U_{\mathrm{DC}} = 2 k_{\mathrm{conn}} R_1 I_{\mathrm{DC}}$ a v nejzatíženějším vinutí teče $I_{\mathrm{winding}} = \frac{2}{3} I_{\mathrm{DC}}$ při $U_{\mathrm{winding}} = U_{\mathrm{DC}}$.
 
-Pro amplitudu prostorového vektoru statorového proudu v normované souřadné soustavě vychází v obou zapojeních shodně $I_{1\mathrm{eq}} = \sqrt{2/3}\,I_{\mathrm{DC}}$. Ztráty statoru jsou vždy $\Delta P_{\mathrm{Cu1}} = 3 R_{1c} I_{1\mathrm{eq}}^2 = 2 R_{1c} I_{\mathrm{DC}}^2 = P_1$.
+Pro efektivní hodnotu ekvivalentního fázového proudu jednofázového náhradního Y-schématu vychází v obou zapojeních shodně $I_{1\mathrm{eq}} = \sqrt{2/3}\,I_{\mathrm{DC}}$. Ztráty statoru jsou vždy $\Delta P_{\mathrm{Cu1}} = 3 R_{1c} I_{1\mathrm{eq}}^2 = 2 R_{1c} I_{\mathrm{DC}}^2 = P_1$. Okamžité proudy fyzických vinutí jsou při DC brzdění konstantní: $[+I_{\mathrm{DC}}, -I_{\mathrm{DC}}, 0]$ v zapojení Y ($k_{\mathrm{conn}} = 3$) a $[+\frac{2}{3}I_{\mathrm{DC}}, -\frac{1}{3}I_{\mathrm{DC}}, -\frac{1}{3}I_{\mathrm{DC}}]$ v zapojení D ($k_{\mathrm{conn}} = 1$).
 
 Při elektrické úhlové rychlosti rotoru $\omega_e = p\,|\omega_m|$ ($f_r = \omega_e / (2\pi)$) a stojícím magnetickém poli v mezeře indukuje pohyb rotoru proudy o frekvenci $f_r$, pro které z ustáleného T-obvodu při $\omega_1 = 0$ plyne uzavřený nesingulární vztah brzdného momentu:
 
@@ -120,7 +130,7 @@ $$
 k_{\mathrm{shield}}(\omega_m) = \left|\frac{\underline{I}_m}{\underline{I}_{1\mathrm{eq}}}\right| = \begin{cases} 1 & \text{pro } \omega_e = 0, \\[4pt] \dfrac{\sqrt{R_{2c}'(f_r)^2 + \big(\omega_e L_{2c}'(f_r)\big)^2}}{\sqrt{R_{2c}'(f_r)^2 + \big(\omega_e\,(L_{mc} + L_{2c}'(f_r))\big)^2}} & \text{pro } \omega_e > 0, \end{cases}
 $$
 
-takže statický tok se při otáčení rotoru násobí činitelem $k_{\mathrm{shield}}(\omega_m) \le 1$.
+takže statický tok se při otáčení rotoru násobí činitelem $k_{\mathrm{shield}}(\omega_m) \le 1$. Protože model nepoužívá nelineární magnetizační křivku (saturaci železa), roste teoretický tok v klidu ($\omega_e = 0$) lineárně s $I_{\mathrm{DC}}$ (pro výchozí $I_{\mathrm{DC}} = 12\text{ A}$ dává lineární extrapolace $260\,\%$ v D a $451\,\%$ v Y).
 
 ---
 
@@ -131,7 +141,7 @@ takže statický tok se při otáčení rotoru násobí činitelem $k_{\mathrm{s
    - `LINEAR_VISCOUS`: $M_{\mathrm{load}}(\omega_m) = M_{\mathrm{set}}\,(\omega_m / \omega_N)$
    - `QUADRATIC_FAN`: $M_{\mathrm{load}}(\omega_m) = M_{\mathrm{set}}\,(\omega_m / \omega_N)(|\omega_m| / \omega_N)$
    - `ACTIVE_HOIST`: $M_{\mathrm{load}}(\omega_m) = M_{\mathrm{set}}$ (nezávisle na znaménku $\omega_m$, v rozsahu $-40$ až $+50\text{ Nm}$).
-2. **Přídržná brzda (`holdingBrakeEnabled`):** Pod proudem se okamžitě uvolní (`deenergizedElapsedS = 0`). V beznapěťovém stavu zapadne po zpoždění $t_{\mathrm{brake,delay}} = 0{,}200\text{ s}$ (takže $40\text{ ms}$ stykačová prodleva při Y/D brzdu nezapne). Při $|\omega_m| > 0{,}5\text{ rad/s}$ brzdí spojitým momentem $M_{\mathrm{brake}} = 100\tanh(\omega_m / 0{,}2)\text{ Nm}$; při poklesu $|\omega_m| \le 0{,}5\text{ rad/s}$ a $|M_{\mathrm{set}}| \le 100\text{ Nm}$ se hřídel diskrétně uzamkne ($\omega_m = 0$).
+2. **Přídržná brzda (`holdingBrakeEnabled`):** Pod proudem se okamžitě uvolní (`deenergizedElapsedS = 0`). V beznapěťovém stavu zapadne po zpoždění $t_{\mathrm{brake,delay}} = 0{,}200\text{ s}$ (takže $40\text{ ms}$ stykačová prodleva při Y/D brzdu nezapne); výjimkou je `reset(0)` v beznapěťovém stavu (`OPEN`), kdy se brzda při splnění statické podmínky uzamkne okamžitě v $t = 0\text{ s}$. Při $|\omega_m| > 0{,}5\text{ rad/s}$ brzdí spojitým momentem $M_{\mathrm{brake}} = 100\tanh(\omega_m / 0{,}2)\text{ Nm}$; při poklesu $|\omega_m| \le 0{,}5\text{ rad/s}$ se hřídel diskrétně uzamkne ($\omega_m = 0$), pokud platí statická podmínka `canBrakeHoldAtStandstill()`: $|M_{\mathrm{load}}(\omega_m = 0)| \le M_{\mathrm{brake,max}}$ (pro `ACTIVE_HOIST` platí $M_{\mathrm{set}} \in [-40, 50]\text{ Nm}$, pro pasivní zátěže je $M_{\mathrm{load}}(0) = 0$).
 3. **Bezpečnostní omezovač otáček:** $\omega_{\mathrm{limit}} = 1{,}25 \max(\omega_{\mathrm{syncN}}, 2\pi f_{1\max}/p) = 314{,}1593\text{ rad/s}$ ($\pm 3000\text{ min}^{-1}$ pro $f_{1\max} = 80\text{ Hz}, p = 2$).
 4. **Účtování diskrétních zásahů (`discreteClampEnergyJ`):** Uzamčení přídržné brzdy i zásah omezovače $\omega_{\mathrm{limit}}$ mění $\omega_m$ mimo spojitou integraci RK4. Okamžitá změna kinetické energie $\Delta E_{\mathrm{kin}} = E_{\mathrm{kin,before}} - E_{\mathrm{kin,after}}$ se kumuluje do `discreteClampEnergyJ`. Na hladkých trajektoriích bez těchto zásahů platí `discreteClampEnergyJ === 0`.
 
@@ -145,7 +155,7 @@ $$
 \mathbf{y} = \big[\omega_m,\; \theta_{\mathrm{rotor}},\; \theta_{\mathrm{field}},\; E_{\mathrm{elec,in}},\; E_{\mathrm{regen,out}},\; E_{\mathrm{brake,resistor}},\; E_{\mathrm{mech}},\; E_{\mathrm{mech,loss}},\; E_{\mathrm{mech,load}}\big]^\top.
 $$
 
-Protože derivace $\dot{E}_{\mathrm{elec,in}} = \max(0, P_1)$ není v $P_1 = 0$ diferencovatelná, test 4. řádu konvergence RK4 $O(\Delta t^4)$ se vyhodnocuje výhradně na spojité stavové proměnné $\omega_m(T)$ podél hladké akcelerace. Na spojitém běhu bez diskrétních zásahů platí mechanická energetická bilance:
+Protože derivace $\dot{E}_{\mathrm{elec,in}} = \max(0, P_1)$ není v $P_1 = 0$ diferencovatelná, test 4. řádu konvergence RK4 $O(\Delta t^4)$ se vyhodnocuje výhradně na spojité stavové proměnné $\omega_m(T)$ podél hladké akcelerace. Akumulátor $E_{\mathrm{mech,load}}$ integruje výkon `(loadTorqueNm + brakeTorqueNm) * omegaM` (tj. práci připojené zátěže i kluzného tření přídržné brzdy před jejím uzamčením). Na spojitém běhu bez diskrétních zásahů a při konstantním momentu setrvačnosti zátěže ($\dot{J}_{\mathrm{load}} = 0$) platí mechanická energetická bilance:
 
 $$
 \text{reziduum} = \big(E_{\mathrm{kin}}(t) - E_{\mathrm{kin}}(0)\big) - \big(E_{\mathrm{mech}} - E_{\mathrm{mech,loss}} - E_{\mathrm{mech,load}}\big), \qquad |\text{reziduum}| < 10^{-3}\text{ J}.
@@ -155,7 +165,7 @@ $$
 
 ## 9. Offline kalibrace a výsledky pro referenční dataset
 
-Skript `scripts/calibratePreset.ts` minimalizuje součet čtverců relativních odchylek 7 cílů deterministickým multi-startem (48 Haltonových bodů $\times$ bounded Nelder–Mead + 4 lešticí restarty) s tvrdou vazbou $L_m \ge 5\max(L_{1\sigma}, L_{2\sigma 0}')$ a měkkou penalizací pro chod naprázdno ($I_0 \in [0{,}35;\,0{,}55]\,I_{\mathrm{lineN}}$, $\cos\varphi_0 \in [0{,}06;\,0{,}20]$) při pevném $P_{\mathrm{mech,loss,nom}} = 60\text{ W}$.
+Skript `scripts/calibratePreset.ts` minimalizuje součet čtverců relativních odchylek 7 cílů deterministickým multi-startem (48 Haltonových bodů $\times$ bounded Nelder–Mead + 4 lešticí restarty) s tvrdou vazbou $L_m \ge 5\max(L_{1\sigma}, L_{2\sigma 0}')$ a měkkou penalizací pro chod naprázdno ($I_0 \in [0{,}35;\,0{,}55]\,I_{\mathrm{lineN}}$, $\cos\varphi_0 \in [0{,}06;\,0{,}20]$) při pevném $P_{\mathrm{mech,loss,nom}} = 60\text{ W}$. Ze samotných svorkových štítkových bodů není rozdělení rozptylových indukčností $L_{1\sigma} / L_{2\sigma}'$ jednoznačně identifikovatelné (fit bez přídavné vazby na tento poměr určuje především jejich celkový součet v záběru).
 
 ### Kalibrované parametry (`siemens-1le1003-4kw.json`)
 

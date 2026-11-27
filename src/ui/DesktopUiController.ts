@@ -14,10 +14,15 @@ import {
 import { listPresetIds, loadPreset, type MotorSimulator } from '../physics';
 import { MOTOR_PARTS_CATALOG, type MotorSceneController } from '../scene';
 import {
+  CONNECTION_LABELS_CS,
+  formatConnectionSymbol,
   formatCz,
+  formatPresetWarningCz,
   LOAD_PROFILE_LABELS_CS,
+  NBSP,
   OPERATING_MODE_LABELS_CS,
   SCENARIO_DESCRIPTIONS_CS,
+  SUPPLY_MODE_SELECT_LABELS_CS,
 } from './formatters';
 import { OscilloscopePanel } from './oscilloscopePanel';
 import { PartInfoCard } from './partInfoCard';
@@ -239,8 +244,8 @@ export class DesktopUiController {
       <div class="app-shell">
         <header class="app-header">
           <div class="brand-block">
-            <h1>3fázový asynchronní motor s kotvou nakrátko</h1>
-            <span class="subtitle">Výuková simulace ČSN EN IEC 60034 · Siemens SIMOTICS GP 4 kW (SPŠE)</span>
+            <h1>Trojfázový asynchronní motor s kotvou nakrátko</h1>
+            <span class="subtitle">Výuková simulace ČSN EN IEC 60034 · Siemens SIMOTICS GP 4&nbsp;kW (SPŠE)</span>
           </div>
           <div class="header-actions">
             <span class="mode-pill" id="mode-pill">–</span>
@@ -261,11 +266,11 @@ export class DesktopUiController {
               <div id="part-info-card" class="part-info-card hidden"></div>
               <div class="viewport-toolbar">
                 <label class="toolbar-item">
-                  <span>Rozložit: <strong id="explode-val">0 %</strong></span>
+                  <span>Rozložit: <strong id="explode-val">0&nbsp;%</strong></span>
                   <input id="slider-explode" type="range" min="0" max="100" step="1" value="0" />
                 </label>
                 <label class="toolbar-item">
-                  <span>Slow-Motion: <strong id="slowmo-val">1,00×</strong></span>
+                  <span>Zpomalení času: <strong id="slowmo-val">1,00×</strong></span>
                   <input id="slider-slowmo" type="range" min="0.02" max="1" step="0.01" value="1" />
                 </label>
                 <div class="toolbar-pills">
@@ -273,9 +278,9 @@ export class DesktopUiController {
                   <button type="button" class="btn-mini" data-slow="0.2">0,20×</button>
                   <button type="button" class="btn-mini" data-slow="1">1,00×</button>
                 </div>
-                <label class="toolbar-check"><input id="chk-field" type="checkbox" checked /> Pole B_s</label>
-                <label class="toolbar-check"><input id="chk-flow" type="checkbox" checked /> Tok výkonu</label>
-                <button type="button" class="btn-mini" id="btn-cam-terminal">Svorkovnice Y/D</button>
+                <label class="toolbar-check"><input id="chk-field" type="checkbox" checked /> <span>Pole <i>B</i><sub>s</sub></span></label>
+                <label class="toolbar-check"><input id="chk-flow" type="checkbox" checked /> <span>Tok výkonu</span></label>
+                <button type="button" class="btn-mini" id="btn-cam-terminal">Svorkovnice Y/Δ</button>
                 <button type="button" class="btn-mini" id="btn-cam-reset">Reset kamery</button>
               </div>
               <div id="vr-status-note" class="vr-status-note hidden"></div>
@@ -284,19 +289,19 @@ export class DesktopUiController {
             <div class="charts-row">
               <div class="chart-card">
                 <div class="chart-header">
-                  <h3>Statická charakteristika M_e(n), I_line(n), M_load(n)</h3>
+                  <h3>Statická charakteristika <i>M</i><sub>e</sub>(<i>n</i>), <i>I</i><sub>1</sub>(<i>n</i>), <i>M</i><sub>zát</sub>(<i>n</i>)</h3>
                   <span class="chart-legend">
-                    <i class="dot dot-cyan"></i> M_e
-                    <i class="dot dot-emerald"></i> M_load
-                    <i class="dot dot-amber"></i> I_line
+                    <span class="legend-item"><i class="dot dot-cyan"></i><span><i>M</i><sub>e</sub></span></span>
+                    <span class="legend-item"><i class="dot dot-emerald"></i><span><i>M</i><sub>zát</sub></span></span>
+                    <span class="legend-item"><i class="dot dot-amber"></i><span><i>I</i><sub>1</sub></span></span>
                   </span>
                 </div>
                 <canvas id="canvas-static-chart"></canvas>
               </div>
               <div class="chart-card">
                 <div class="chart-header">
-                  <h3>Osciloskop (10 s)</h3>
-                  <span class="chart-legend">n(t), M_e(t), I_line(t), P_1(t)</span>
+                  <h3>Osciloskop (10&nbsp;s)</h3>
+                  <span class="chart-legend"><span><i>n</i>(<i>t</i>), <i>M</i><sub>e</sub>(<i>t</i>), <i>I</i><sub>1</sub>(<i>t</i>), <i>P</i><sub>1</sub>(<i>t</i>)</span></span>
                 </div>
                 <canvas id="canvas-oscilloscope"></canvas>
               </div>
@@ -307,17 +312,11 @@ export class DesktopUiController {
             <section class="panel-card">
               <h3>Výukový scénář a motor</h3>
               <div class="form-grid">
-                <label>Motor (preset)
-                  <select id="sel-preset">
-                    ${presetIds.map((id) => `<option value="${id}">${id}</option>`).join('')}
-                  </select>
+                <label>Typ motoru
+                  <select id="sel-preset"></select>
                 </label>
                 <label>Scénář
-                  <select id="sel-scenario">
-                    ${(Object.keys(SCENARIO_DESCRIPTIONS_CS) as SimulationScenarioId[])
-                      .map((id) => `<option value="${id}">${SCENARIO_DESCRIPTIONS_CS[id].title}</option>`)
-                      .join('')}
-                  </select>
+                  <select id="sel-scenario"></select>
                 </label>
               </div>
               <div class="didactic-box">
@@ -331,42 +330,53 @@ export class DesktopUiController {
               <div class="form-grid">
                 <label>Režim svorek
                   <select id="sel-supply">
-                    <option value="AC">AC 3fázové napájení</option>
-                    <option value="DC_INJECTION">DC brzdění (svorky U–V)</option>
-                    <option value="OPEN">Odpojeno (OPEN)</option>
+                    <option value="AC">${SUPPLY_MODE_SELECT_LABELS_CS.AC}</option>
+                    <option value="DC_INJECTION">${SUPPLY_MODE_SELECT_LABELS_CS.DC_INJECTION}</option>
+                    <option value="OPEN">${SUPPLY_MODE_SELECT_LABELS_CS.OPEN}</option>
                   </select>
                 </label>
                 <label>Zdroj AC
                   <select id="sel-source">
-                    <option value="GRID_DIRECT">Síť 400 V / 50 Hz</option>
-                    <option value="VFD_SCALAR_UF">Měnič U/f (boost 12 V)</option>
+                    <option value="GRID_DIRECT">Síť 400&nbsp;V / 50&nbsp;Hz</option>
+                    <option value="VFD_SCALAR_UF">Měnič U/f (kompenzace U₀ = 12&nbsp;V)</option>
                   </select>
                 </label>
                 <label>Zapojení vinutí
                   <select id="sel-conn">
-                    <option value="D">Trojúhelník D (k_conn = 1)</option>
-                    <option value="Y">Hvězda Y (k_conn = 3)</option>
+                    <option value="D">${CONNECTION_LABELS_CS.D}</option>
+                    <option value="Y">${CONNECTION_LABELS_CS.Y}</option>
                   </select>
                 </label>
                 <div class="inline-action">
-                  <button type="button" class="btn btn-yd" id="btn-switch-yd">Přepnout Y → D</button>
+                  <button type="button" class="btn btn-yd" id="btn-switch-yd">Přepnout Y → Δ</button>
                 </div>
-                <label>Frekvence f_1: <strong id="freq-val">50,0 Hz</strong>
+                <div class="control-field">
+                  <label class="control-label-line" for="slider-freq">
+                    <span>Frekvence statoru <i>f</i><sub>1</sub>:</span>
+                    <strong id="freq-val">50,0&nbsp;Hz</strong>
+                  </label>
                   <input id="slider-freq" type="range" min="0" max="80" step="0.5" value="50" />
-                  <span id="freq-hint" class="field-hint">Pevná síť 50 Hz — pro řízení otáček přepněte na Měnič U/f</span>
-                </label>
-                <label>DC brzdný proud I_DC: <strong id="dc-val">12,0 A</strong>
+                  <div id="freq-lock-hint" class="field-hint">
+                    <span>Pevná síť 50&nbsp;Hz.</span>
+                    <button type="button" class="btn-link" id="btn-switch-vfd">Přepnout na Měnič U/f</button>
+                  </div>
+                </div>
+                <label>
+                  <span class="control-label-line">
+                    <span>Stejnosměrný brzdný proud <i>I</i><sub>DC</sub>:</span>
+                    <strong id="dc-val">12,0&nbsp;A</strong>
+                  </span>
                   <input id="slider-dc" type="range" min="0" max="25" step="0.5" value="12" />
                 </label>
-                <label>Maření rekuperace
+                <label>Odvod energie při rekuperaci
                   <select id="sel-regen">
                     <option value="AFE_REGEN">Rekuperace do sítě (AFE)</option>
                     <option value="BRAKE_RESISTOR">Brzdný rezistor</option>
                   </select>
                 </label>
                 <div class="check-stack">
-                  <label><input id="chk-reverse" type="checkbox" /> Reverzace sledu fází (−1)</label>
-                  <label><input id="chk-auto-zero" type="checkbox" /> Odpojit při průchodu nulou</label>
+                  <label><input id="chk-reverse" type="checkbox" /> <span>Reverzace sledu fází (−1)</span></label>
+                  <label><input id="chk-auto-zero" type="checkbox" /> <span>Odpojit při průchodu nulou</span></label>
                 </div>
               </div>
             </section>
@@ -381,18 +391,26 @@ export class DesktopUiController {
                       .join('')}
                   </select>
                 </label>
-                <label>Moment zátěže M_load: <strong id="load-val">26,2 Nm</strong>
+                <label>
+                  <span class="control-label-line">
+                    <span>Moment zátěže <i>M</i><sub>zát</sub>:</span>
+                    <strong id="load-val">26,2&nbsp;Nm</strong>
+                  </span>
                   <input id="slider-load" type="range" min="0" max="60" step="0.5" value="26.2" />
                 </label>
-                <label>Setrvačnost zátěže J_load: <strong id="inertia-val">0,089 kg·m²</strong>
+                <label>
+                  <span class="control-label-line">
+                    <span>Moment setrvačnosti zátěže <i>J</i><sub>zát</sub>:</span>
+                    <strong id="inertia-val">0,089&nbsp;kg·m²</strong>
+                  </span>
                   <input id="slider-inertia" type="range" min="0.005" max="0.5" step="0.005" value="0.089" />
                 </label>
                 <div class="check-stack">
-                  <label><input id="chk-brake" type="checkbox" /> Přídržná brzda (200 ms / 100 Nm)</label>
+                  <label><input id="chk-brake" type="checkbox" /> <span>Přídržná brzda (200&nbsp;ms / 100&nbsp;Nm)</span></label>
                 </div>
                 <label class="full-span">Inspekce konstrukčního dílu (nebo klikněte ve 3D)
                   <select id="sel-part">
-                    <option value="">— Vyberte díl —</option>
+                    <option value="">– Vyberte díl –</option>
                     ${MOTOR_PART_IDS.map((id) => `<option value="${id}">${MOTOR_PARTS_CATALOG[id].czechName}</option>`).join('')}
                   </select>
                 </label>
@@ -400,7 +418,7 @@ export class DesktopUiController {
             </section>
 
             <section class="panel-card">
-              <h3>Měřicí tabulka (SI → provozní jednotky)</h3>
+              <h3>Měřicí přístroje a bilance veličin</h3>
               <div id="telemetry-table-root"></div>
             </section>
           </aside>
@@ -425,6 +443,20 @@ export class DesktopUiController {
 
     this.presetSelect = options.root.querySelector('#sel-preset') as HTMLSelectElement;
     this.scenarioSelect = options.root.querySelector('#sel-scenario') as HTMLSelectElement;
+
+    for (const id of presetIds) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = loadPreset(id).preset.name;
+      this.presetSelect.appendChild(opt);
+    }
+
+    for (const id of Object.keys(SCENARIO_DESCRIPTIONS_CS) as SimulationScenarioId[]) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = SCENARIO_DESCRIPTIONS_CS[id].title;
+      this.scenarioSelect.appendChild(opt);
+    }
     this.supplySelect = options.root.querySelector('#sel-supply') as HTMLSelectElement;
     this.sourceSelect = options.root.querySelector('#sel-source') as HTMLSelectElement;
     this.connectionSelect = options.root.querySelector('#sel-conn') as HTMLSelectElement;
@@ -433,7 +465,7 @@ export class DesktopUiController {
     this.autoZeroDiscCheckbox = options.root.querySelector('#chk-auto-zero') as HTMLInputElement;
     this.freqSlider = options.root.querySelector('#slider-freq') as HTMLInputElement;
     this.freqLabelEl = options.root.querySelector('#freq-val') as HTMLElement;
-    this.freqHintEl = options.root.querySelector('#freq-hint') as HTMLElement;
+    this.freqHintEl = options.root.querySelector('#freq-lock-hint') as HTMLElement;
     this.dcSlider = options.root.querySelector('#slider-dc') as HTMLInputElement;
     this.dcLabelEl = options.root.querySelector('#dc-val') as HTMLElement;
     this.regenSelect = options.root.querySelector('#sel-regen') as HTMLSelectElement;
@@ -511,7 +543,7 @@ export class DesktopUiController {
     const clamped = Math.max(0, Math.min(100, pct));
     this.isExploded = clamped > 50;
     this.explodeSlider.value = String(clamped);
-    this.explodeLabelEl.textContent = `${Math.round(clamped)} %`;
+    this.explodeLabelEl.textContent = `${Math.round(clamped)}${NBSP}%`;
     this.explodeBtn.textContent = this.isExploded ? 'Složit motor' : 'Rozložit motor';
   }
 
@@ -521,7 +553,7 @@ export class DesktopUiController {
       this.warningBannerEl.textContent = '';
     } else {
       this.warningBannerEl.classList.remove('hidden');
-      this.warningBannerEl.textContent = warnings.join(' ');
+      this.warningBannerEl.textContent = warnings.map(formatPresetWarningCz).join(' ');
     }
   }
 
@@ -542,10 +574,10 @@ export class DesktopUiController {
     const displayFreq = isVfd ? c.vfdTargetFrequencyHz : ratedFreqHz;
     this.freqSlider.disabled = !isVfd;
     this.freqSlider.value = String(displayFreq);
-    this.freqLabelEl.textContent = `${formatCz(displayFreq, 1)} Hz`;
+    this.freqLabelEl.textContent = `${formatCz(displayFreq, 1)}${NBSP}Hz`;
     this.freqHintEl.classList.toggle('hidden', isVfd);
     this.dcSlider.value = String(c.dcInjectionCurrentA);
-    this.dcLabelEl.textContent = `${formatCz(c.dcInjectionCurrentA, 1)} A`;
+    this.dcLabelEl.textContent = `${formatCz(c.dcInjectionCurrentA, 1)}${NBSP}A`;
     this.regenSelect.value = c.regenDissipationMode;
     this.loadProfileSelect.value = c.loadProfile;
 
@@ -557,10 +589,10 @@ export class DesktopUiController {
       this.loadTorqueSlider.max = '60';
     }
     this.loadTorqueSlider.value = String(c.loadTorqueSetpointNm);
-    this.loadTorqueLabelEl.textContent = `${formatCz(c.loadTorqueSetpointNm, 1)} Nm`;
+    this.loadTorqueLabelEl.textContent = `${formatCz(c.loadTorqueSetpointNm, 1)}${NBSP}Nm`;
 
     this.inertiaSlider.value = String(c.loadInertiaKgM2);
-    this.inertiaLabelEl.textContent = `${formatCz(c.loadInertiaKgM2, 3)} kg·m²`;
+    this.inertiaLabelEl.textContent = `${formatCz(c.loadInertiaKgM2, 3)}${NBSP}kg·m²`;
     this.brakeCheckbox.checked = c.holdingBrakeEnabled;
     this.slowMoSlider.value = String(c.timeScale);
     this.slowMoLabelEl.textContent = `${formatCz(c.timeScale, 2)}×`;
@@ -569,7 +601,7 @@ export class DesktopUiController {
 
     const desc = SCENARIO_DESCRIPTIONS_CS[c.scenarioId];
     this.scenarioDescTitleEl.textContent = desc.title;
-    this.scenarioDescTextEl.textContent = desc.summary;
+    this.scenarioDescTextEl.innerHTML = desc.summary;
     this.liveControlSync.sync(true);
   }
 
@@ -596,11 +628,11 @@ export class DesktopUiController {
     this.telemetryTable.update(telemetry);
     this.partInfoCard.update(telemetry);
     this.syncLiveControlsFromSimulator();
-    this.modePillEl.textContent = `${OPERATING_MODE_LABELS_CS[telemetry.operatingMode]} (${telemetry.connection})`;
+    this.modePillEl.textContent = `${OPERATING_MODE_LABELS_CS[telemetry.operatingMode]} (${formatConnectionSymbol(telemetry.connection)})`;
     this.switchYdBtn.disabled = !(telemetry.k_conn === 3 && telemetry.supplyMode === 'AC');
 
     if (config.sourceProfile === 'VFD_SCALAR_UF' && config.supplyMode === 'AC') {
-      this.freqLabelEl.textContent = `${formatCz(telemetry.statorFrequencyHz, 1)} / ${formatCz(config.vfdTargetFrequencyHz, 1)} Hz`;
+      this.freqLabelEl.textContent = `${formatCz(telemetry.statorFrequencyHz, 1)} / ${formatCz(config.vfdTargetFrequencyHz, 1)}${NBSP}Hz`;
     }
 
     const strobe = this.stroboscopeDetector.update(realDtS, telemetry, config.timeScale);
@@ -659,7 +691,7 @@ export class DesktopUiController {
       const clamped = Math.max(0, Math.min(100, pct));
       this.isExploded = clamped > 50;
       this.explodeSlider.value = String(clamped);
-      this.explodeLabelEl.textContent = `${Math.round(clamped)} %`;
+      this.explodeLabelEl.textContent = `${Math.round(clamped)}${NBSP}%`;
       this.explodeBtn.textContent = this.isExploded ? 'Složit motor' : 'Rozložit motor';
       this.sceneController?.setExplodeTarget(clamped / 100);
     };
@@ -741,6 +773,16 @@ export class DesktopUiController {
       this.syncControlsFromSimulator();
     });
 
+    this.listen(options.root.querySelector<HTMLButtonElement>('#btn-switch-vfd'), 'click', () => {
+      const curr = this.simulator.getConfig();
+      this.simulator.setConfig({
+        sourceProfile: 'VFD_SCALAR_UF',
+        vfdTargetFrequencyHz: curr.frequencyHz,
+      });
+      this.syncControlsFromSimulator();
+      this.freqSlider.focus();
+    });
+
     this.listen(this.connectionSelect, 'change', () => {
       const conn = this.connectionSelect.value as ConnectionType;
       this.simulator.setConfig({ k_conn: CONNECTION_FACTOR_BY_TYPE[conn] });
@@ -767,13 +809,13 @@ export class DesktopUiController {
       }
       const f = Number(this.freqSlider.value);
       this.simulator.setConfig({ vfdTargetFrequencyHz: f });
-      this.freqLabelEl.textContent = `${formatCz(f, 1)} Hz`;
+      this.freqLabelEl.textContent = `${formatCz(f, 1)}${NBSP}Hz`;
     });
 
     this.listen(this.dcSlider, 'input', () => {
       const iDc = Number(this.dcSlider.value);
       this.simulator.setConfig({ dcInjectionCurrentA: iDc });
-      this.dcLabelEl.textContent = `${formatCz(iDc, 1)} A`;
+      this.dcLabelEl.textContent = `${formatCz(iDc, 1)}${NBSP}A`;
     });
 
     this.listen(this.regenSelect, 'change', () => {
@@ -794,13 +836,13 @@ export class DesktopUiController {
     this.listen(this.loadTorqueSlider, 'input', () => {
       const val = Number(this.loadTorqueSlider.value);
       this.simulator.setConfig({ loadTorqueSetpointNm: val });
-      this.loadTorqueLabelEl.textContent = `${formatCz(val, 1)} Nm`;
+      this.loadTorqueLabelEl.textContent = `${formatCz(val, 1)}${NBSP}Nm`;
     });
 
     this.listen(this.inertiaSlider, 'input', () => {
       const j = Number(this.inertiaSlider.value);
       this.simulator.setConfig({ loadInertiaKgM2: j });
-      this.inertiaLabelEl.textContent = `${formatCz(j, 3)} kg·m²`;
+      this.inertiaLabelEl.textContent = `${formatCz(j, 3)}${NBSP}kg·m²`;
     });
 
     this.listen(this.brakeCheckbox, 'change', () => {

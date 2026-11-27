@@ -82,7 +82,7 @@ export class MagneticFieldVisual {
     for (let i = 0; i < 4; i++) {
       const angle = (i * Math.PI) / 2;
       const r = 0.055;
-      dummy.position.set(0, Math.sin(angle) * r, Math.cos(angle) * r);
+      dummy.position.set(0, Math.cos(angle) * r, Math.sin(angle) * r);
       dummy.rotation.set(angle, 0, 0);
       dummy.updateMatrix();
       this.poleMarkers.setMatrixAt(i, dummy.matrix);

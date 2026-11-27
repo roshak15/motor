@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   MOTOR_PART_IDS,
   type MotorPartId,
@@ -115,6 +116,78 @@ function createHollowCylinderX(
   return geom;
 }
 
+/**
+ * Builds a clean, watertight 5-section stepped shaft coaxial with the X axis (y = 0, z = 0)
+ * using distinct cylindrical segments, radial step shoulders, and end chamfers so vertex
+ * normals stay crisp across shoulders without smudged Lathe corner averaging.
+ */
+function createSteppedShaftGeometry(radialSegments = 28): THREE.BufferGeometry {
+  const segments: THREE.BufferGeometry[] = [];
+  const push = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+    segments.push(g);
+    return g;
+  };
+
+  // 0. Rear end face & chamfer (inside fan_cover rear wall at x = -0.194)
+  push(new THREE.CircleGeometry(0.0095, radialSegments))
+    .rotateY(-Math.PI / 2)
+    .translate(-0.172, 0, 0);
+  push(new THREE.CylinderGeometry(0.011, 0.0095, 0.002, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2)
+    .translate(-0.171, 0, 0);
+
+  // 1. Rear cooling_fan hub stub (r = 0.011 matches fan hub bore)
+  push(new THREE.CylinderGeometry(0.011, 0.011, 0.034, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2)
+    .translate(-0.153, 0, 0);
+  push(new THREE.RingGeometry(0.011, 0.0142, radialSegments, 1))
+    .rotateY(-Math.PI / 2)
+    .translate(-0.136, 0, 0);
+
+  // 2. Rear bearing seat (r = 0.0142 matches bearing_rear inner race bore)
+  push(new THREE.CylinderGeometry(0.0142, 0.0142, 0.058, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2)
+    .translate(-0.107, 0, 0);
+  push(new THREE.RingGeometry(0.0142, 0.016, radialSegments, 1))
+    .rotateY(-Math.PI / 2)
+    .translate(-0.078, 0, 0);
+
+  // 3. Central rotor_assembly seat (r = 0.016 matches rotor core bore)
+  push(new THREE.CylinderGeometry(0.016, 0.016, 0.156, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2);
+  push(new THREE.RingGeometry(0.0142, 0.016, radialSegments, 1))
+    .rotateY(Math.PI / 2)
+    .translate(0.078, 0, 0);
+
+  // 4. Front bearing seat (r = 0.0142 matches bearing_front inner race bore)
+  push(new THREE.CylinderGeometry(0.0142, 0.0142, 0.066, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2)
+    .translate(0.111, 0, 0);
+  push(new THREE.RingGeometry(0.012, 0.0142, radialSegments, 1))
+    .rotateY(Math.PI / 2)
+    .translate(0.144, 0, 0);
+
+  // 5. Stepped-down DE drive-end output stub (r = 0.012) + front chamfer & end cap
+  push(new THREE.CylinderGeometry(0.012, 0.012, 0.084, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2)
+    .translate(0.186, 0, 0);
+  push(new THREE.CylinderGeometry(0.0095, 0.012, 0.003, radialSegments, 1, true))
+    .rotateZ(-Math.PI / 2)
+    .translate(0.2295, 0, 0);
+  push(new THREE.CircleGeometry(0.0095, radialSegments))
+    .rotateY(Math.PI / 2)
+    .translate(0.231, 0, 0);
+
+  const merged = mergeGeometries(segments, false);
+  for (const s of segments) {
+    s.dispose();
+  }
+  if (!merged) {
+    throw new Error('Failed to merge stepped shaft geometry.');
+  }
+  return merged;
+}
+
 export function buildMotorAssemblyRig(): MotorAssemblyRig {
   const root = new THREE.Group();
   root.name = 'induction_motor_root';
@@ -184,18 +257,18 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   const totalFinSlots = 32;
   for (let i = 0; i < totalFinSlots; i++) {
     const angle = (i / totalFinSlots) * Math.PI * 2;
-    const ny = Math.sin(angle);
-    // Skip top sector where terminal_box sits (ny > 0.78) and bottom feet (ny < -0.82)
+    const ny = Math.cos(angle);
+    // Skip top sector where terminal_box sits (ny > 0.78) and bottom feet (ny < -0.84)
     if (ny > 0.78 || ny < -0.84) {
       continue;
     }
     finAngles.push(angle);
   }
-  const finGeom = trackGeom(new THREE.BoxGeometry(0.215, 0.0045, 0.014));
+  const finGeom = trackGeom(new THREE.BoxGeometry(0.215, 0.014, 0.0045));
   const finsInst = new THREE.InstancedMesh(finGeom, frameMat, finAngles.length);
   finAngles.forEach((angle, idx) => {
     const r = 0.116;
-    dummy.position.set(0, Math.sin(angle) * r, Math.cos(angle) * r);
+    dummy.position.set(0, Math.cos(angle) * r, Math.sin(angle) * r);
     dummy.rotation.set(angle, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -354,7 +427,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   for (let i = 0; i < STATOR_TEETH_COUNT; i++) {
     const angle = (i / STATOR_TEETH_COUNT) * Math.PI * 2;
     const r = 0.062;
-    dummy.position.set(0, Math.sin(angle) * r, Math.cos(angle) * r);
+    dummy.position.set(0, Math.cos(angle) * r, Math.sin(angle) * r);
     dummy.rotation.set(angle, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -404,7 +477,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
       const slotIndex = phase * 3 + Math.floor(c / 3) * 9 + (c % 3);
       const angle = (slotIndex / STATOR_TEETH_COUNT) * Math.PI * 2;
       const r = 0.0625;
-      dummy.position.set(0, Math.sin(angle) * r, Math.cos(angle) * r);
+      dummy.position.set(0, Math.cos(angle) * r, Math.sin(angle) * r);
       dummy.rotation.set(angle, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -412,12 +485,12 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
 
       // Front and rear end-winding loops
       const loopR = 0.067;
-      dummy.position.set(0.084, Math.sin(angle) * loopR, Math.cos(angle) * loopR);
+      dummy.position.set(0.084, Math.cos(angle) * loopR, Math.sin(angle) * loopR);
       dummy.rotation.set(angle, Math.PI / 2, 0);
       dummy.updateMatrix();
       phaseLoopInst.setMatrixAt(c * 2, dummy.matrix);
 
-      dummy.position.set(-0.084, Math.sin(angle) * loopR, Math.cos(angle) * loopR);
+      dummy.position.set(-0.084, Math.cos(angle) * loopR, Math.sin(angle) * loopR);
       dummy.rotation.set(angle, -Math.PI / 2, 0);
       dummy.updateMatrix();
       phaseLoopInst.setMatrixAt(c * 2 + 1, dummy.matrix);
@@ -472,8 +545,8 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   for (let i = 0; i < CAGE_BAR_COUNT; i++) {
     const angle = (i / CAGE_BAR_COUNT) * Math.PI * 2;
     const r = 0.0525;
-    dummy.position.set(0, Math.sin(angle) * r, Math.cos(angle) * r);
-    // Skew tangent to rotor cylinder surface
+    dummy.position.set(0, Math.cos(angle) * r, Math.sin(angle) * r);
+    // Skew tangent to rotor cylinder surface in right-handed +X convention (+Y -> +Z)
     dummy.rotation.set(angle, 0, 0);
     dummy.rotateY(skewAngle);
     dummy.scale.set(1, 1, 1);
@@ -506,7 +579,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
     for (let v = 0; v < 12; v++) {
       const angle = (v / 12) * Math.PI * 2;
       const r = 0.046;
-      dummy.position.set(x, Math.sin(angle) * r, Math.cos(angle) * r);
+      dummy.position.set(x, Math.cos(angle) * r, Math.sin(angle) * r);
       dummy.rotation.set(angle, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -517,7 +590,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   cageRig.spinGroup.add(vanesInst);
   tagPartHierarchy(cageRig.offsetGroup, 'rotor_cage');
 
-  // 7. shaft (bright brushed steel stepped shaft + prominent asymmetric brass key)
+  // 7. shaft (bright brushed steel 5-section stepped shaft + tight brass key on DE output stub)
   const shaftMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xdce4ef,
@@ -536,27 +609,12 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
     { material: shaftMat, baseEmissiveHex: 0x000000, baseEmissiveIntensity: 0 },
     { material: keyMat, baseEmissiveHex: 0x000000, baseEmissiveIntensity: 0 },
   ]);
-  const shaftProfile = [
-    new THREE.Vector2(0, -0.182),
-    new THREE.Vector2(0.011, -0.182),
-    new THREE.Vector2(0.011, -0.13),
-    new THREE.Vector2(0.014, -0.13),
-    new THREE.Vector2(0.014, -0.08),
-    new THREE.Vector2(0.016, -0.08),
-    new THREE.Vector2(0.016, 0.08),
-    new THREE.Vector2(0.014, 0.08),
-    new THREE.Vector2(0.014, 0.135),
-    new THREE.Vector2(0.014, 0.245),
-    new THREE.Vector2(0, 0.245),
-  ];
-  const shaftGeom = trackGeom(new THREE.LatheGeometry(shaftProfile, 28));
-  shaftGeom.rotateZ(-Math.PI / 2);
-  shaftGeom.computeVertexNormals();
+  const shaftGeom = trackGeom(createSteppedShaftGeometry(28));
   shaftRig.spinGroup.add(new THREE.Mesh(shaftGeom, shaftMat));
 
-  // Asymmetric brass key on DE output stub (+Y at theta = 0)
-  const keyMesh = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.06, 0.0075, 0.0065)), keyMat);
-  keyMesh.position.set(0.2, 0.0155, 0);
+  // Asymmetric tight brass key seated strictly on stepped-down DE output stub (r = 0.012, x in [0.144, 0.228])
+  const keyMesh = new THREE.Mesh(trackGeom(new THREE.BoxGeometry(0.056, 0.0052, 0.0055)), keyMat);
+  keyMesh.position.set(0.186, 0.0126, 0);
   shaftRig.spinGroup.add(keyMesh);
   tagPartHierarchy(shaftRig.offsetGroup, 'shaft');
 
@@ -597,7 +655,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
     for (let i = 0; i < 6; i++) {
       const angle = (i / 6) * Math.PI * 2;
       const r = 0.092;
-      dummy.position.set(xBase + xSign * 0.02, Math.sin(angle) * r, Math.cos(angle) * r);
+      dummy.position.set(xBase + xSign * 0.02, Math.cos(angle) * r, Math.sin(angle) * r);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -647,7 +705,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
     for (let i = 0; i < 10; i++) {
       const angle = (i / 10) * Math.PI * 2;
       const r = 0.021;
-      dummy.position.set(xCenter, Math.sin(angle) * r, Math.cos(angle) * r);
+      dummy.position.set(xCenter, Math.cos(angle) * r, Math.sin(angle) * r);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -680,7 +738,7 @@ export function buildMotorAssemblyRig(): MotorAssemblyRig {
   for (let i = 0; i < 10; i++) {
     const angle = (i / 10) * Math.PI * 2;
     const r = 0.062;
-    dummy.position.set(-0.156, Math.sin(angle) * r, Math.cos(angle) * r);
+    dummy.position.set(-0.156, Math.cos(angle) * r, Math.sin(angle) * r);
     dummy.rotation.set(angle, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();

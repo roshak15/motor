@@ -5,7 +5,7 @@ import type {
   StaticCharacteristicPoint,
 } from '../contracts/MotorState';
 import { sampleStaticCharacteristic } from '../physics';
-import { formatCz, radSToRpm } from './formatters';
+import { drawLabelWithSubscripts, formatCz, NBSP, radSToRpm } from './formatters';
 import type { ResizeObserverFactory, ResizeObserverLike } from './oscilloscopePanel';
 
 function buildSignature(presetId: string, c: SimulationConfig): string {
@@ -243,39 +243,50 @@ export class StaticCharacteristicChart {
     ctx.fillStyle = '#94a3b8';
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     ctx.textAlign = 'right';
-    ctx.fillText(`+${torqueLim} Nm`, padL - 5 * dpr, padT + 8 * dpr);
+    ctx.fillText(`+${torqueLim}${NBSP}Nm`, padL - 5 * dpr, padT + 8 * dpr);
     ctx.fillText('0', padL - 5 * dpr, yOfTorque(0) + 3 * dpr);
-    ctx.fillText(`-${torqueLim} Nm`, padL - 5 * dpr, padT + plotH);
+    ctx.fillText(`−${torqueLim}${NBSP}Nm`, padL - 5 * dpr, padT + plotH);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f59e0b';
-    ctx.fillText(`${currentLim} A`, padL + plotW + 5 * dpr, padT + 8 * dpr);
-    ctx.fillText('0 A', padL + plotW + 5 * dpr, padT + plotH);
+    ctx.fillText(`${currentLim}${NBSP}A`, padL + plotW + 5 * dpr, padT + 8 * dpr);
+    ctx.fillText(`0${NBSP}A`, padL + plotW + 5 * dpr, padT + plotH);
 
     const tickY = padT + plotH + 13 * dpr;
+    const xLeftTick = padL + 18 * dpr;
+    const xRightTick = padL + plotW - 18 * dpr;
+    const xSyncTick = n0Rpm !== null ? xOfRpm(n0Rpm) : null;
+    const showSyncTick = xSyncTick !== null && Math.abs(xSyncTick - xZero) > 42 * dpr;
+
     ctx.fillStyle = '#94a3b8';
     ctx.textAlign = 'center';
-    ctx.fillText(`${formatCz(rpmMin, 0)}`, padL + 18 * dpr, tickY);
-    ctx.fillText('0 min⁻¹', xZero, tickY);
-    if (n0Rpm !== null && Math.abs(xOfRpm(n0Rpm) - xZero) > 42 * dpr) {
+    if (!showSyncTick || Math.abs(xLeftTick - xSyncTick) >= 48 * dpr) {
+      ctx.fillText(`${formatCz(rpmMin, 0)}`, xLeftTick, tickY);
+    }
+    ctx.fillText(`0${NBSP}min⁻¹`, xZero, tickY);
+    if (showSyncTick) {
       ctx.fillStyle = '#38bdf8';
-      ctx.fillText(`n₀=${formatCz(n0Rpm, 0)}`, xOfRpm(n0Rpm), tickY);
+      ctx.fillText(`n₀=${formatCz(n0Rpm!, 0)}`, xSyncTick, tickY);
     }
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${formatCz(rpmMax, 0)}`, padL + plotW - 18 * dpr, tickY);
+    if (!showSyncTick || Math.abs(xRightTick - xSyncTick) >= 48 * dpr) {
+      ctx.fillText(`${formatCz(rpmMax, 0)}`, xRightTick, tickY);
+    }
 
     // Quadrant labels inside bottom margin
     const quadY = padT + plotH + 29 * dpr;
-    ctx.font = `${9.5 * dpr}px system-ui, sans-serif`;
+    ctx.font = `${8.5 * dpr}px system-ui, sans-serif`;
     if (n0Rpm !== null && config.phaseSequence === 1) {
       const xSync = xOfRpm(n0Rpm);
       ctx.fillStyle = '#fb7185';
       ctx.textAlign = 'center';
       ctx.fillText('Brzda protiproudem (s > 1)', 0.5 * (padL + xZero), quadY);
       ctx.fillStyle = '#34d399';
-      ctx.fillText('Motor (0 < s ≤ 1)', 0.5 * (xZero + xSync), quadY);
+      ctx.fillText('Motor (0 < s ≤ 1)', xZero + 0.44 * (xSync - xZero), quadY);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillText('Rekuperace (s < 0)', 0.5 * (xSync + padL + plotW), quadY);
+      ctx.textAlign = 'right';
+      ctx.fillText('Rekuperace (s < 0)', w - 6 * dpr, quadY);
+      ctx.textAlign = 'center';
     } else {
       ctx.fillStyle = '#94a3b8';
       ctx.textAlign = 'center';
@@ -283,12 +294,20 @@ export class StaticCharacteristicChart {
     }
 
     // Quadrant & legend header
-    ctx.textAlign = 'left';
+    const headerPx = 10 * dpr;
+    const headerY = 14 * dpr;
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(
-      `M_e = ${formatCz(telemetry.electromagneticTorqueNm, 1)} Nm · I_line = ${formatCz(telemetry.currentLineRmsA, 1)} A · n = ${formatCz(liveRpm, 0)} min⁻¹`,
-      padL,
-      14 * dpr,
-    );
+    let hx = drawLabelWithSubscripts(ctx, 'M_e = ', padL, headerY, headerPx, 'system-ui, sans-serif', '');
+    const mVal = `${formatCz(telemetry.electromagneticTorqueNm, 1)}${NBSP}Nm`;
+    ctx.fillText(mVal, hx, headerY);
+    hx += ctx.measureText(mVal).width;
+
+    hx = drawLabelWithSubscripts(ctx, ' · I_1 = ', hx, headerY, headerPx, 'system-ui, sans-serif', '');
+    const iVal = `${formatCz(telemetry.currentLineRmsA, 1)}${NBSP}A`;
+    ctx.fillText(iVal, hx, headerY);
+    hx += ctx.measureText(iVal).width;
+
+    const nText = ` · n = ${formatCz(liveRpm, 0)}${NBSP}min⁻¹`;
+    ctx.fillText(nText, hx, headerY);
   }
 }

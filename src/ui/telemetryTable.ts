@@ -1,15 +1,18 @@
-import type { MotorTelemetryState } from '../contracts/MotorState';
+import type { MotorTelemetryState, SupplyMode } from '../contracts/MotorState';
 import {
   formatCz,
   formatNullableCz,
   joulesToKj,
   OPERATING_MODE_LABELS_CS,
+  POWER_P2_TOOLTIP_CS,
+  POWER_PLOAD_TOOLTIP_CS,
   radSToRpm,
   ratioToPercent,
+  TORQUE_M2_TOOLTIP_CS,
   wattsToKw,
 } from './formatters';
 
-type RowKey =
+export type TelemetryRowKey =
   | 'uLine'
   | 'uWinding'
   | 'f1'
@@ -32,52 +35,99 @@ type RowKey =
   | 'eRegenBrake'
   | 'mode';
 
-interface TableRowDef {
-  readonly key: RowKey;
-  readonly label: string;
+export interface TelemetryRowSpec {
+  readonly key: TelemetryRowKey;
+  readonly labelHtml: string;
+  readonly dcLabelHtml?: string;
   readonly unit: string;
+  readonly title?: string;
 }
 
-const TABLE_ROWS: readonly TableRowDef[] = [
-  { key: 'uLine', label: 'U_line (v DC: U_DC)', unit: 'V' },
-  { key: 'uWinding', label: 'U_winding', unit: 'V' },
-  { key: 'f1', label: 'f_1', unit: 'Hz' },
-  { key: 'n0', label: 'n_0', unit: 'min⁻¹' },
-  { key: 'n', label: 'n', unit: 'min⁻¹' },
-  { key: 's', label: 's', unit: '%' },
-  { key: 'f2', label: 'f_2', unit: 'Hz' },
-  { key: 'iLine', label: 'I_line', unit: 'A' },
-  { key: 'iWinding', label: 'I_winding', unit: 'A' },
-  { key: 'mE', label: 'M_e', unit: 'Nm' },
-  { key: 'mShaft', label: 'M_shaft', unit: 'Nm' },
-  { key: 'mLoad', label: 'M_load', unit: 'Nm' },
-  { key: 'p1', label: 'P_1', unit: 'kW' },
-  { key: 'pMechNet', label: 'P_mech_net', unit: 'kW' },
-  { key: 'p2Shaft', label: 'P_2_shaft', unit: 'kW' },
-  { key: 'dpTotal', label: 'ΔP_celk', unit: 'W' },
-  { key: 'eta', label: 'η', unit: '%' },
-  { key: 'cosPhi', label: 'cos φ', unit: '–' },
-  { key: 'eIn', label: 'E_spotřebovaná', unit: 'kJ' },
-  { key: 'eRegenBrake', label: 'E_rekuperovaná / E_zmařená brzda', unit: 'kJ' },
-  { key: 'mode', label: 'Stav stroje', unit: '' },
+export const TELEMETRY_ROW_SPECS: readonly TelemetryRowSpec[] = [
+  {
+    key: 'uLine',
+    labelHtml: 'Sdružené napětí <i>U</i>',
+    dcLabelHtml: 'Svorkové napětí <i>U</i><sub>DC</sub>',
+    unit: 'V',
+  },
+  { key: 'uWinding', labelHtml: 'Napětí vinutí <i>U</i><sub>f</sub>', unit: 'V' },
+  { key: 'f1', labelHtml: 'Frekvence sítě <i>f</i><sub>1</sub>', unit: 'Hz' },
+  { key: 'n0', labelHtml: 'Synchronní otáčky <i>n</i><sub>0</sub>', unit: 'min⁻¹' },
+  { key: 'n', labelHtml: 'Otáčky rotoru <i>n</i>', unit: 'min⁻¹' },
+  { key: 's', labelHtml: 'Skluz <i>s</i>', unit: '%' },
+  { key: 'f2', labelHtml: 'Frekvence rotoru <i>f</i><sub>2</sub>', unit: 'Hz' },
+  {
+    key: 'iLine',
+    labelHtml: 'Síťový proud <i>I</i><sub>1</sub>',
+    dcLabelHtml: 'Brzdný proud <i>I</i><sub>DC</sub>',
+    unit: 'A',
+  },
+  { key: 'iWinding', labelHtml: 'Proud vinutí <i>I</i><sub>f</sub>', unit: 'A' },
+  { key: 'mE', labelHtml: 'Elektromagnetický moment <i>M</i><sub>e</sub>', unit: 'Nm' },
+  {
+    key: 'mShaft',
+    labelHtml: 'Moment na hřídeli <i>M</i><sub>2</sub>',
+    unit: 'Nm',
+    title: TORQUE_M2_TOOLTIP_CS,
+  },
+  { key: 'mLoad', labelHtml: 'Moment zátěže <i>M</i><sub>zát</sub>', unit: 'Nm' },
+  { key: 'p1', labelHtml: 'Elektrický příkon <i>P</i><sub>1</sub>', unit: 'kW' },
+  {
+    key: 'pMechNet',
+    labelHtml: 'Mechanický výkon na hřídeli <i>P</i><sub>2</sub>',
+    unit: 'kW',
+    title: POWER_P2_TOOLTIP_CS,
+  },
+  {
+    key: 'p2Shaft',
+    labelHtml: 'Výkon předávaný zátěži <i>P</i><sub>zát</sub>',
+    unit: 'kW',
+    title: POWER_PLOAD_TOOLTIP_CS,
+  },
+  { key: 'dpTotal', labelHtml: 'Celkové ztráty Δ<i>P</i><sub>celk</sub>', unit: 'W' },
+  { key: 'eta', labelHtml: 'Účinnost <i>η</i>', unit: '%' },
+  { key: 'cosPhi', labelHtml: 'Účiník cos&nbsp;<i>φ</i>', unit: '–' },
+  { key: 'eIn', labelHtml: 'Spotřebovaná el. energie <i>E</i><sub>odb</sub>', unit: 'kJ' },
+  {
+    key: 'eRegenBrake',
+    labelHtml: 'Rekuperovaná <i>E</i><sub>rek</sub> / v rezistoru <i>E</i><sub>rez</sub>',
+    unit: 'kJ',
+  },
+  { key: 'mode', labelHtml: 'Stav stroje', unit: '' },
 ];
 
+/**
+ * Returns static HTML header markup for a telemetry table row depending on supply mode.
+ * All markup comes exclusively from constant templates in TELEMETRY_ROW_SPECS.
+ */
+export function getTelemetryRowHeaderHtml(
+  spec: TelemetryRowSpec,
+  supplyMode: SupplyMode,
+): string {
+  const base =
+    supplyMode === 'DC_INJECTION' && spec.dcLabelHtml ? spec.dcLabelHtml : spec.labelHtml;
+  return spec.unit ? `${base} [${spec.unit}]` : base;
+}
+
 export class TelemetryTable {
-  private readonly valueCells = new Map<RowKey, HTMLElement>();
-  private readonly labelCells = new Map<RowKey, HTMLElement>();
+  private readonly valueCells = new Map<TelemetryRowKey, HTMLElement>();
+  private readonly labelCells = new Map<TelemetryRowKey, HTMLElement>();
   private readonly badgeContainer: HTMLElement;
   private lastBadgesHtml = '';
-  private lastULineLabel = '';
+  private lastSupplyMode: SupplyMode | null = null;
 
   constructor(container: HTMLElement) {
     const table = document.createElement('table');
     table.className = 'telemetry-table';
 
     const tbody = document.createElement('tbody');
-    for (const row of TABLE_ROWS) {
+    for (const row of TELEMETRY_ROW_SPECS) {
       const tr = document.createElement('tr');
       const th = document.createElement('th');
-      th.textContent = row.unit ? `${row.label} [${row.unit}]` : row.label;
+      th.innerHTML = getTelemetryRowHeaderHtml(row, 'AC');
+      if (row.title) {
+        th.title = row.title;
+      }
       const td = document.createElement('td');
       td.textContent = '–';
       tr.append(th, td);
@@ -95,12 +145,17 @@ export class TelemetryTable {
   }
 
   update(t: MotorTelemetryState): void {
-    const uLineLabel = this.labelCells.get('uLine');
-    const nextULineText =
-      t.supplyMode === 'DC_INJECTION' ? 'U_DC [V]' : 'U_line [V]';
-    if (uLineLabel && this.lastULineLabel !== nextULineText) {
-      uLineLabel.textContent = nextULineText;
-      this.lastULineLabel = nextULineText;
+    if (this.lastSupplyMode !== t.supplyMode) {
+      this.lastSupplyMode = t.supplyMode;
+      for (const spec of TELEMETRY_ROW_SPECS) {
+        if (!spec.dcLabelHtml) {
+          continue;
+        }
+        const cell = this.labelCells.get(spec.key);
+        if (cell) {
+          cell.innerHTML = getTelemetryRowHeaderHtml(spec, t.supplyMode);
+        }
+      }
     }
 
     this.setVal('uLine', formatCz(t.voltageLineRmsV, 1));
@@ -128,16 +183,16 @@ export class TelemetryTable {
     );
     this.setVal('mode', OPERATING_MODE_LABELS_CS[t.operatingMode]);
 
-    // Update status badges
+    // Update status badges (static constant HTML templates only)
     const badges: string[] = [];
     if (t.isStarting) {
-      badges.push('<span class="badge badge-amber">Rozběh (s &gt; 15 %)</span>');
+      badges.push('<span class="badge badge-amber">Rozběh (<i>s</i>&nbsp;&gt;&nbsp;15&nbsp;%)</span>');
     }
     if (t.isNetPowerExporting) {
       const target =
         t.regenDissipationMode === 'AFE_REGEN'
-          ? 'Čistý export výkonu do sítě (P_1 &lt; 0)'
-          : 'Maření rekuperace v brzdném rezistoru (P_1 &lt; 0)';
+          ? 'Rekuperace výkonu do sítě (<i>P</i><sub>1</sub>&nbsp;&lt;&nbsp;0)'
+          : 'Maření energie v brzdném rezistoru (<i>P</i><sub>1</sub>&nbsp;&lt;&nbsp;0)';
       badges.push(`<span class="badge badge-cyan">${target}</span>`);
     } else if (
       t.syncSpeedRadS !== null &&
@@ -148,14 +203,16 @@ export class TelemetryTable {
       t.slip < 0
     ) {
       badges.push(
-        '<span class="badge badge-slate">Nad synchronismem: krytí vlastních ztrát statoru (P_1 ≥ 0)</span>',
+        '<span class="badge badge-slate">Nad synchronismem: krytí vlastních ztrát statoru (<i>P</i><sub>1</sub>&nbsp;≥&nbsp;0)</span>',
       );
     }
     if (t.isHoldingBrakeEngaged) {
       badges.push('<span class="badge badge-rose">Přídržná brzda sepnuta</span>');
     }
     if (t.isOverspeedLimited) {
-      badges.push('<span class="badge badge-red">Zásah omezovače otáček ω_limit</span>');
+      badges.push(
+        '<span class="badge badge-red">Zásah omezovače otáček <i>ω</i><sub>lim</sub></span>',
+      );
     }
     const nextBadgesHtml = badges.join('');
     if (nextBadgesHtml !== this.lastBadgesHtml) {
@@ -164,7 +221,7 @@ export class TelemetryTable {
     }
   }
 
-  private setVal(key: RowKey, text: string): void {
+  private setVal(key: TelemetryRowKey, text: string): void {
     const cell = this.valueCells.get(key);
     if (cell && cell.textContent !== text) {
       cell.textContent = text;

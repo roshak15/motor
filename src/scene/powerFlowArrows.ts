@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MotorTelemetryState } from '../contracts/MotorState';
+import { MOTOR_PARTS_CATALOG } from './motorPartsCatalog';
 
 const _elecInColor = new THREE.Color(0xf59e0b);
 const _regenColor = new THREE.Color(0x22d3ee);
@@ -105,7 +106,7 @@ export class PowerFlowArrows {
     if (pMechAbs > 5) {
       this.shaftArrow.group.visible = true;
       const scale = 0.55 + 0.75 * Math.min(1, pMechAbs / 4000);
-      const xBase = 0.24 + 0.29 * explodeFactor;
+      const xBase = 0.24 + MOTOR_PARTS_CATALOG.shaft.explodeOffset[0] * explodeFactor;
       const outDir = telemetry.netMechanicalPowerW >= 0;
       this.shaftArrow.group.position.set(outDir ? xBase : xBase + 0.09, 0.042, 0);
       this.shaftArrow.group.rotation.set(0, outDir ? 0 : Math.PI, 0);

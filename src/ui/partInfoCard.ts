@@ -1,91 +1,221 @@
 import type { MotorPartId, MotorTelemetryState } from '../contracts/MotorState';
 import { MOTOR_PARTS_CATALOG } from '../scene/motorPartsCatalog';
-import { formatCz, formatNullableCz, radSToRpm, ratioToPercent, wattsToKw } from './formatters';
+import {
+  CONNECTION_LABELS_CS,
+  formatCz,
+  formatNullableCz,
+  NBSP,
+  OPERATING_MODE_LABELS_CS,
+  radSToRpm,
+  ratioToPercent,
+  wattsToKw,
+} from './formatters';
 
-interface LiveMetricRow {
-  readonly label: string;
+export interface LiveMetricRow {
+  readonly labelHtml: string;
   readonly value: string;
 }
 
-function getLiveMetricsForPart(
+/**
+ * Builds localized live metrics for a 3D motor part inspection card.
+ * `labelHtml` contains only static constant HTML templates (`<i>`, `<sub>`).
+ * `value` is plain formatted text with non-breaking spaces before units and `%`.
+ */
+export function getLiveMetricsForPart(
   partId: MotorPartId,
   t: MotorTelemetryState,
 ): readonly LiveMetricRow[] {
+  const isDc = t.supplyMode === 'DC_INJECTION';
+
   switch (partId) {
     case 'stator_frame':
       return [
-        { label: 'Celkové ztráty ΔP_celk', value: `${formatCz(t.totalLossW, 1)} W` },
-        { label: 'Reakční moment M_shaft', value: `${formatCz(t.shaftTorqueNm, 2)} Nm` },
-        { label: 'Stav stroje', value: t.operatingMode },
+        {
+          labelHtml: 'Celkové ztráty Δ<i>P</i><sub>celk</sub>',
+          value: `${formatCz(t.totalLossW, 1)}${NBSP}W`,
+        },
+        {
+          labelHtml: 'Moment na hřídeli <i>M</i><sub>2</sub>',
+          value: `${formatCz(t.shaftTorqueNm, 2)}${NBSP}Nm`,
+        },
+        {
+          labelHtml: 'Stav stroje',
+          value: OPERATING_MODE_LABELS_CS[t.operatingMode],
+        },
       ];
     case 'terminal_box':
       return [
-        { label: 'Zapojení svorkovnice', value: `${t.connection} (k_conn = ${t.k_conn})` },
         {
-          label: t.supplyMode === 'DC_INJECTION' ? 'U_DC' : 'U_line',
-          value: `${formatCz(t.voltageLineRmsV, 1)} V`,
+          labelHtml: 'Zapojení svorkovnice',
+          value: CONNECTION_LABELS_CS[t.connection],
         },
-        { label: 'U_winding', value: `${formatCz(t.voltageWindingRmsV, 1)} V` },
-        { label: 'I_line', value: `${formatCz(t.currentLineRmsA, 2)} A` },
-        { label: 'I_winding', value: `${formatCz(t.currentWindingRmsA, 2)} A` },
-        { label: 'cos φ', value: formatNullableCz(t.powerFactor, 3) },
+        {
+          labelHtml: isDc
+            ? 'Svorkové napětí <i>U</i><sub>DC</sub>'
+            : 'Sdružené napětí <i>U</i>',
+          value: `${formatCz(t.voltageLineRmsV, 1)}${NBSP}V`,
+        },
+        {
+          labelHtml: 'Napětí vinutí <i>U</i><sub>f</sub>',
+          value: `${formatCz(t.voltageWindingRmsV, 1)}${NBSP}V`,
+        },
+        {
+          labelHtml: isDc ? 'Brzdný proud <i>I</i><sub>DC</sub>' : 'Síťový proud <i>I</i><sub>1</sub>',
+          value: `${formatCz(t.currentLineRmsA, 2)}${NBSP}A`,
+        },
+        {
+          labelHtml: 'Proud vinutí <i>I</i><sub>f</sub>',
+          value: `${formatCz(t.currentWindingRmsA, 2)}${NBSP}A`,
+        },
+        {
+          labelHtml: 'Účiník cos&nbsp;<i>φ</i>',
+          value: formatNullableCz(t.powerFactor, 3),
+        },
       ];
     case 'stator_core':
       return [
-        { label: 'Ztráty v železe ΔP_Fe', value: `${formatCz(t.coreLossW, 1)} W` },
-        { label: 'Frekvence f_1', value: `${formatCz(t.statorFrequencyHz, 2)} Hz` },
         {
-          label: 'Relativní tok ve mezeře',
-          value: `${formatCz(ratioToPercent(t.airGapFluxRatio), 1)} %`,
+          labelHtml: 'Ztráty v železe Δ<i>P</i><sub>Fe</sub>',
+          value: `${formatCz(t.coreLossW, 1)}${NBSP}W`,
+        },
+        {
+          labelHtml: 'Frekvence statoru <i>f</i><sub>1</sub>',
+          value: `${formatCz(t.statorFrequencyHz, 2)}${NBSP}Hz`,
+        },
+        {
+          labelHtml: 'Relativní tok v mezeře <i>Φ</i>/<i>Φ</i><sub>N</sub>',
+          value: `${formatCz(ratioToPercent(t.airGapFluxRatio), 1)}${NBSP}%`,
         },
       ];
     case 'stator_windings':
       return [
-        { label: 'Fázový proud I_winding', value: `${formatCz(t.currentWindingRmsA, 2)} A` },
-        { label: 'Napětí cívky U_winding', value: `${formatCz(t.voltageWindingRmsV, 1)} V` },
-        { label: 'Joulovy ztráty ΔP_Cu1', value: `${formatCz(t.statorCopperLossW, 1)} W` },
-        { label: 'Synchronní otáčky n_0', value: `${formatNullableCz(t.syncSpeedRadS, 1, radSToRpm)} min⁻¹` },
+        {
+          labelHtml: 'Proud vinutí <i>I</i><sub>f</sub>',
+          value: `${formatCz(t.currentWindingRmsA, 2)}${NBSP}A`,
+        },
+        {
+          labelHtml: 'Napětí vinutí <i>U</i><sub>f</sub>',
+          value: `${formatCz(t.voltageWindingRmsV, 1)}${NBSP}V`,
+        },
+        {
+          labelHtml: 'Joulovy ztráty statoru Δ<i>P</i><sub>Cu1</sub>',
+          value: `${formatCz(t.statorCopperLossW, 1)}${NBSP}W`,
+        },
+        {
+          labelHtml: 'Synchronní otáčky <i>n</i><sub>0</sub>',
+          value:
+            t.syncSpeedRadS !== null
+              ? `${formatNullableCz(t.syncSpeedRadS, 1, radSToRpm)}${NBSP}min⁻¹`
+              : '–',
+        },
       ];
     case 'rotor_assembly':
       return [
-        { label: 'Otáčky rotoru n', value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)} min⁻¹` },
-        { label: 'Výkon vzduchové mezery P_δ', value: `${formatCz(wattsToKw(t.airGapPowerW), 3)} kW` },
-        { label: 'Relativní tok B_s', value: `${formatCz(ratioToPercent(t.airGapFluxRatio), 1)} %` },
+        {
+          labelHtml: 'Otáčky rotoru <i>n</i>',
+          value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)}${NBSP}min⁻¹`,
+        },
+        {
+          labelHtml: 'Výkon vzduchové mezery <i>P</i><sub>δ</sub>',
+          value: `${formatCz(wattsToKw(t.airGapPowerW), 3)}${NBSP}kW`,
+        },
+        {
+          labelHtml: 'Relativní tok v mezeře <i>Φ</i>/<i>Φ</i><sub>N</sub>',
+          value: `${formatCz(ratioToPercent(t.airGapFluxRatio), 1)}${NBSP}%`,
+        },
       ];
     case 'rotor_cage':
       return [
-        { label: 'Skluz s', value: `${formatNullableCz(t.slip, 2, ratioToPercent)} %` },
-        { label: 'Rotorová frekvence f_2', value: `${formatCz(t.rotorFrequencyHz, 2)} Hz` },
-        { label: 'Ztráty v kleci ΔP_Cu2', value: `${formatCz(t.rotorCopperLossW, 1)} W` },
-        { label: 'Elektromagnetický moment M_e', value: `${formatCz(t.electromagneticTorqueNm, 2)} Nm` },
+        {
+          labelHtml: 'Skluz <i>s</i>',
+          value:
+            t.slip !== null
+              ? `${formatNullableCz(t.slip, 2, ratioToPercent)}${NBSP}%`
+              : '–',
+        },
+        {
+          labelHtml: 'Frekvence proudů rotoru <i>f</i><sub>2</sub>',
+          value: `${formatCz(t.rotorFrequencyHz, 2)}${NBSP}Hz`,
+        },
+        {
+          labelHtml: 'Ztráty v kleci Δ<i>P</i><sub>Cu2</sub>',
+          value: `${formatCz(t.rotorCopperLossW, 1)}${NBSP}W`,
+        },
+        {
+          labelHtml: 'Elektromagnetický moment <i>M</i><sub>e</sub>',
+          value: `${formatCz(t.electromagneticTorqueNm, 2)}${NBSP}Nm`,
+        },
       ];
     case 'shaft':
       return [
-        { label: 'Otáčky hřídele n', value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)} min⁻¹` },
-        { label: 'Úhlová rychlost ω_m', value: `${formatCz(t.omegaMechRadS, 2)} rad/s` },
-        { label: 'Moment na hřídeli M_shaft', value: `${formatCz(t.shaftTorqueNm, 2)} Nm` },
-        { label: 'Zátěžný moment M_load', value: `${formatCz(t.loadTorqueNm, 2)} Nm` },
-        { label: 'Výkon na hřídeli P_2_shaft', value: `${formatCz(wattsToKw(t.shaftLoadPowerW), 3)} kW` },
+        {
+          labelHtml: 'Otáčky hřídele <i>n</i>',
+          value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)}${NBSP}min⁻¹`,
+        },
+        {
+          labelHtml: 'Úhlová rychlost <i>ω</i><sub>m</sub>',
+          value: `${formatCz(t.omegaMechRadS, 2)}${NBSP}rad/s`,
+        },
+        {
+          labelHtml: 'Moment na hřídeli <i>M</i><sub>2</sub>',
+          value: `${formatCz(t.shaftTorqueNm, 2)}${NBSP}Nm`,
+        },
+        {
+          labelHtml: 'Moment zátěže <i>M</i><sub>zát</sub>',
+          value: `${formatCz(t.loadTorqueNm, 2)}${NBSP}Nm`,
+        },
+        {
+          labelHtml: 'Mechanický výkon na hřídeli <i>P</i><sub>2</sub>',
+          value: `${formatCz(wattsToKw(t.netMechanicalPowerW), 3)}${NBSP}kW`,
+        },
+        {
+          labelHtml: 'Výkon předávaný zátěži <i>P</i><sub>zát</sub>',
+          value: `${formatCz(wattsToKw(t.shaftLoadPowerW), 3)}${NBSP}kW`,
+        },
       ];
     case 'end_shield_front':
     case 'end_shield_rear':
       return [
-        { label: 'Otáčky hřídele n', value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)} min⁻¹` },
-        { label: 'Zátěžný moment M_load', value: `${formatCz(t.loadTorqueNm, 2)} Nm` },
-        { label: 'Přídržná brzda', value: t.isHoldingBrakeEngaged ? 'Sepnuta' : 'Uvolněna' },
+        {
+          labelHtml: 'Otáčky hřídele <i>n</i>',
+          value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)}${NBSP}min⁻¹`,
+        },
+        {
+          labelHtml: 'Moment zátěže <i>M</i><sub>zát</sub>',
+          value: `${formatCz(t.loadTorqueNm, 2)}${NBSP}Nm`,
+        },
+        {
+          labelHtml: 'Přídržná brzda',
+          value: t.isHoldingBrakeEngaged ? 'Sepnuta' : 'Uvolněna',
+        },
       ];
     case 'bearing_front':
     case 'bearing_rear':
       return [
-        { label: 'Otáčky n', value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)} min⁻¹` },
-        { label: 'Mechanické ztráty ΔP_mech,ztr', value: `${formatCz(t.mechanicalLossW, 1)} W` },
-        { label: 'Ztrátový moment M_mech,ztr', value: `${formatCz(t.mechanicalLossTorqueNm, 3)} Nm` },
+        {
+          labelHtml: 'Otáčky <i>n</i>',
+          value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)}${NBSP}min⁻¹`,
+        },
+        {
+          labelHtml: 'Celkové mech. ztráty Δ<i>P</i><sub>mech</sub>',
+          value: `${formatCz(t.mechanicalLossW, 1)}${NBSP}W`,
+        },
+        {
+          labelHtml: 'Ztrátový moment <i>M</i><sub>mech</sub>',
+          value: `${formatCz(t.mechanicalLossTorqueNm, 3)}${NBSP}Nm`,
+        },
       ];
     case 'cooling_fan':
     case 'fan_cover':
       return [
-        { label: 'Otáčky ventilátoru n', value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)} min⁻¹` },
-        { label: 'Mechanické/vent. ztráty ΔP_mech,ztr', value: `${formatCz(t.mechanicalLossW, 1)} W` },
+        {
+          labelHtml: 'Otáčky ventilátoru <i>n</i>',
+          value: `${formatCz(radSToRpm(t.omegaMechRadS), 1)}${NBSP}min⁻¹`,
+        },
+        {
+          labelHtml: 'Celkové mech. ztráty Δ<i>P</i><sub>mech</sub>',
+          value: `${formatCz(t.mechanicalLossW, 1)}${NBSP}W`,
+        },
       ];
   }
 }
@@ -94,6 +224,7 @@ export class PartInfoCard {
   private readonly container: HTMLElement;
   private selectedPartId: MotorPartId | null = null;
   private renderedPartId: MotorPartId | null = null;
+  private metricLabelEls: HTMLElement[] = [];
   private metricValueEls: HTMLElement[] = [];
   private onClose: (() => void) | null = null;
 
@@ -110,6 +241,7 @@ export class PartInfoCard {
     this.selectedPartId = partId;
     if (!partId) {
       this.renderedPartId = null;
+      this.metricLabelEls = [];
       this.metricValueEls = [];
       this.container.classList.add('hidden');
       this.container.innerHTML = '';
@@ -128,11 +260,20 @@ export class PartInfoCard {
       return;
     }
     const metrics = getLiveMetricsForPart(this.selectedPartId, telemetry);
-    for (let i = 0; i < metrics.length && i < this.metricValueEls.length; i++) {
-      const el = this.metricValueEls[i]!;
+    for (
+      let i = 0;
+      i < metrics.length && i < this.metricValueEls.length && i < this.metricLabelEls.length;
+      i++
+    ) {
+      const labelEl = this.metricLabelEls[i]!;
+      const valueEl = this.metricValueEls[i]!;
+      const nextLabelHtml = metrics[i]!.labelHtml;
       const nextVal = metrics[i]!.value;
-      if (el.textContent !== nextVal) {
-        el.textContent = nextVal;
+      if (labelEl.innerHTML !== nextLabelHtml) {
+        labelEl.innerHTML = nextLabelHtml;
+      }
+      if (valueEl.textContent !== nextVal) {
+        valueEl.textContent = nextVal;
       }
     }
   }
@@ -145,14 +286,14 @@ export class PartInfoCard {
     const metricsHtml = metrics
       .map(
         (m) =>
-          `<div class="part-metric"><span>${m.label}</span><strong>${m.value}</strong></div>`,
+          `<div class="part-metric"><span>${m.labelHtml}</span><strong></strong></div>`,
       )
       .join('');
 
     this.container.innerHTML = `
       <div class="part-card-header">
         <div>
-          <div class="part-card-assembly">${desc.assemblyLabel} · <code>${desc.id}</code></div>
+          <div class="part-card-assembly">${desc.assemblyLabel}</div>
           <h4>${desc.czechName}</h4>
         </div>
         <button type="button" class="part-card-close" title="Zavřít kartu">×</button>
@@ -162,9 +303,16 @@ export class PartInfoCard {
       <div class="part-card-metrics">${metricsHtml}</div>
     `;
 
+    this.metricLabelEls = Array.from(
+      this.container.querySelectorAll<HTMLElement>('.part-metric span'),
+    );
     this.metricValueEls = Array.from(
       this.container.querySelectorAll<HTMLElement>('.part-metric strong'),
     );
+
+    for (let i = 0; i < metrics.length && i < this.metricValueEls.length; i++) {
+      this.metricValueEls[i]!.textContent = metrics[i]!.value;
+    }
 
     const closeBtn = this.container.querySelector('.part-card-close');
     if (closeBtn && this.onClose) {
