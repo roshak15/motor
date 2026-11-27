@@ -356,9 +356,12 @@ export function solveDcInjectionBraking(
   const electromagneticMechPowerW = cleanZero(electromagneticTorqueNm * omegaMechRadS);
   const rotorCopperLossW = cleanZero(-electromagneticMechPowerW);
 
-  const airGapFluxRatio =
+  const staticAirGapFluxRatio =
     (Math.sqrt(3 / kConn) * lmc * i1Eq * 2 * Math.PI * nameplate.ratedFrequencyHz) /
     nameplate.ratedLineVoltageV;
+  const cageShieldingFactor =
+    omegaE === 0 ? 1 : Math.hypot(r2c, omegaE * l2c) / Math.sqrt(denom);
+  const airGapFluxRatio = staticAirGapFluxRatio * cageShieldingFactor;
 
   return {
     rotorFrequencyHz,

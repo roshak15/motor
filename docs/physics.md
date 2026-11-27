@@ -114,6 +114,14 @@ $$
 
 kde v $\omega_m = 0$ platí exaktně $M_{e,\mathrm{DC}}(0) = 0\text{ Nm}$ a mechanický výkon $P_{\mathrm{mech}} = M_{e,\mathrm{DC}}\,\omega_m \le 0$ se celý mění v rotorové Joulovy ztráty $\Delta P_{\mathrm{Cu2}} = -P_{\mathrm{mech}} \ge 0$. Protože všechny impedance $R_{2c}', L_{mc}, L_{2c}'$ rostou $k_{\mathrm{conn}}$-krát, má čitatel závislost $k_{\mathrm{conn}}^3$ a jmenovatel $k_{\mathrm{conn}}^2$: **při stejném svorkovém proudu $I_{\mathrm{DC}}$ dává zapojení Y přesně $3\times$ ($k_{\mathrm{conn}}$-krát) větší brzdný moment než zapojení D** (za cenu $3\times$ vyššího $U_{\mathrm{DC}}$ a $\Delta P_{\mathrm{Cu1}}$).
 
+Poměrný magnetický tok ve vzduchové mezeře `airGapFluxRatio` v DC režimu zohledňuje demagnetizační stínění otáčející se klece rotoru proudovým děličem magnetizační větve T-schématu:
+
+$$
+k_{\mathrm{shield}}(\omega_m) = \left|\frac{\underline{I}_m}{\underline{I}_{1\mathrm{eq}}}\right| = \begin{cases} 1 & \text{pro } \omega_e = 0, \\[4pt] \dfrac{\sqrt{R_{2c}'(f_r)^2 + \big(\omega_e L_{2c}'(f_r)\big)^2}}{\sqrt{R_{2c}'(f_r)^2 + \big(\omega_e\,(L_{mc} + L_{2c}'(f_r))\big)^2}} & \text{pro } \omega_e > 0, \end{cases}
+$$
+
+takže statický tok se při otáčení rotoru násobí činitelem $k_{\mathrm{shield}}(\omega_m) \le 1$.
+
 ---
 
 ## 7. Zátěže, přídržná brzda, omezovač otáček a diskrétní události

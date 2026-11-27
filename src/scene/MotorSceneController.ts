@@ -11,6 +11,33 @@ import { auditSceneBudget, type SceneBudgetReport } from './sceneAudit';
 
 export type PartSelectedCallback = (partId: MotorPartId | null) => void;
 
+export interface XrSessionEndEventTarget {
+  addEventListener(type: 'sessionend', listener: () => void): void;
+  removeEventListener(type: 'sessionend', listener: () => void): void;
+}
+
+/**
+ * Attaches a `sessionend` resize handler to the WebXR manager (or compatible target)
+ * and returns an idempotent cleanup function for `dispose()`.
+ */
+export function bindXrSessionEndResize(
+  xrTarget: XrSessionEndEventTarget,
+  onResize: () => void,
+): () => void {
+  let bound = true;
+  const handleSessionEnd = (): void => {
+    onResize();
+  };
+  xrTarget.addEventListener('sessionend', handleSessionEnd);
+  return () => {
+    if (!bound) {
+      return;
+    }
+    bound = false;
+    xrTarget.removeEventListener('sessionend', handleSessionEnd);
+  };
+}
+
 export class MotorSceneController {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -38,6 +65,7 @@ export class MotorSceneController {
   private readonly rayHits: THREE.Intersection[] = [];
   private pointerDownX = 0;
   private pointerDownY = 0;
+  private readonly unbindXrSessionEnd: () => void;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -107,6 +135,7 @@ export class MotorSceneController {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('resize', this.handleResize);
+    this.unbindXrSessionEnd = bindXrSessionEndResize(this.renderer.xr, this.handleResize);
   }
 
   setOnPartSelected(callback: PartSelectedCallback | null): void {
@@ -199,6 +228,7 @@ export class MotorSceneController {
 
   dispose(): void {
     this.renderer.setAnimationLoop(null);
+    this.unbindXrSessionEnd();
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('resize', this.handleResize);

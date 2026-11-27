@@ -6,6 +6,7 @@ import type {
 } from '../contracts/MotorState';
 import { sampleStaticCharacteristic } from '../physics';
 import { formatCz, radSToRpm } from './formatters';
+import type { ResizeObserverFactory, ResizeObserverLike } from './oscilloscopePanel';
 
 function buildSignature(presetId: string, c: SimulationConfig): string {
   return [
@@ -26,24 +27,37 @@ function buildSignature(presetId: string, c: SimulationConfig): string {
 export class StaticCharacteristicChart {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private resizeObserver: ResizeObserverLike | null = null;
   private cachedSignature = '';
   private cachedPoints: StaticCharacteristicPoint[] = [];
   private omegaMinRadS = -220;
   private omegaMaxRadS = 220;
   private needsResize = true;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, createResizeObserver?: ResizeObserverFactory) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Canvas 2D context nedostupný pro statickou charakteristiku.');
     }
     this.ctx = ctx;
-    if (typeof ResizeObserver !== 'undefined') {
-      new ResizeObserver(() => {
-        this.needsResize = true;
-      }).observe(canvas);
+    const onResize = (): void => {
+      this.needsResize = true;
+    };
+    if (createResizeObserver) {
+      this.resizeObserver = createResizeObserver(onResize);
+      this.resizeObserver.observe(canvas);
+    } else if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(onResize);
+      this.resizeObserver.observe(canvas);
     }
+  }
+
+  dispose(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.cachedPoints = [];
+    this.cachedSignature = '';
   }
 
   resize(): void {

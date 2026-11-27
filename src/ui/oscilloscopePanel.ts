@@ -9,6 +9,13 @@ interface MutableOscSample {
   powerKw: number;
 }
 
+export interface ResizeObserverLike {
+  observe(target: Element): void;
+  disconnect(): void;
+}
+
+export type ResizeObserverFactory = (callback: () => void) => ResizeObserverLike;
+
 const RING_CAPACITY = 1000;
 const WINDOW_SECONDS = 10;
 
@@ -16,12 +23,13 @@ export class OscilloscopePanel {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly buffer: MutableOscSample[];
+  private resizeObserver: ResizeObserverLike | null = null;
   private writeIndex = 0;
   private count = 0;
   private lastSampleTimeS = -Infinity;
   private needsResize = true;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, createResizeObserver?: ResizeObserverFactory) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -35,11 +43,21 @@ export class OscilloscopePanel {
       currentA: 0,
       powerKw: 0,
     }));
-    if (typeof ResizeObserver !== 'undefined') {
-      new ResizeObserver(() => {
-        this.needsResize = true;
-      }).observe(canvas);
+    const onResize = (): void => {
+      this.needsResize = true;
+    };
+    if (createResizeObserver) {
+      this.resizeObserver = createResizeObserver(onResize);
+      this.resizeObserver.observe(canvas);
+    } else if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(onResize);
+      this.resizeObserver.observe(canvas);
     }
+  }
+
+  dispose(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
   }
 
   clear(): void {

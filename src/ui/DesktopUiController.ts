@@ -37,11 +37,13 @@ export interface DesktopUiOptions {
 export interface LiveSelectControl {
   value: string;
   addEventListener(type: string, listener: () => void): void;
+  removeEventListener?: (type: string, listener: () => void) => void;
 }
 
 export interface LiveCheckboxControl {
   checked: boolean;
   addEventListener(type: string, listener: () => void): void;
+  removeEventListener?: (type: string, listener: () => void) => void;
 }
 
 export interface LiveControlSyncTargets {
@@ -71,6 +73,7 @@ export class LiveControlSynchronizer {
   private readonly getActiveElement: () => unknown;
   private readonly activeSelects = new Set<LiveSelectControl>();
   private readonly settledAfterChange = new Set<LiveSelectControl>();
+  private readonly cleanups: Array<() => void> = [];
 
   constructor(
     targets: LiveControlSyncTargets,
@@ -83,23 +86,23 @@ export class LiveControlSynchronizer {
     this.getActiveElement = getActiveElement;
 
     for (const select of [targets.supplySelect, targets.connectionSelect]) {
-      select.addEventListener('focus', () => {
+      this.addListener(select, 'focus', () => {
         this.settledAfterChange.delete(select);
         this.activeSelects.add(select);
       });
-      select.addEventListener('pointerdown', () => {
+      this.addListener(select, 'pointerdown', () => {
         this.settledAfterChange.delete(select);
         this.activeSelects.add(select);
       });
-      select.addEventListener('keydown', () => {
+      this.addListener(select, 'keydown', () => {
         this.settledAfterChange.delete(select);
         this.activeSelects.add(select);
       });
-      select.addEventListener('change', () => {
+      this.addListener(select, 'change', () => {
         this.activeSelects.delete(select);
         this.settledAfterChange.add(select);
       });
-      select.addEventListener('blur', () => {
+      this.addListener(select, 'blur', () => {
         this.activeSelects.delete(select);
         this.settledAfterChange.delete(select);
         this.sync(false, select);
@@ -107,10 +110,30 @@ export class LiveControlSynchronizer {
     }
 
     for (const checkbox of [targets.phaseSeqCheckbox, targets.autoZeroDiscCheckbox]) {
-      checkbox.addEventListener('blur', () => {
+      this.addListener(checkbox, 'blur', () => {
         this.sync();
       });
     }
+  }
+
+  private addListener(
+    target: LiveSelectControl | LiveCheckboxControl,
+    type: string,
+    listener: () => void,
+  ): void {
+    target.addEventListener(type, listener);
+    this.cleanups.push(() => {
+      target.removeEventListener?.(type, listener);
+    });
+  }
+
+  dispose(): void {
+    while (this.cleanups.length > 0) {
+      const cleanup = this.cleanups.pop()!;
+      cleanup();
+    }
+    this.activeSelects.clear();
+    this.settledAfterChange.clear();
   }
 
   private isSelectBusy(select: LiveSelectControl, forceSelects: boolean, releasedSelect?: LiveSelectControl): boolean {
@@ -205,6 +228,8 @@ export class DesktopUiController {
   private readonly brakeCheckbox: HTMLInputElement;
   private readonly partSelect: HTMLSelectElement;
   private readonly liveControlSync: LiveControlSynchronizer;
+  private readonly domCleanups: Array<() => void> = [];
+  private disposed = false;
 
   constructor(options: DesktopUiOptions) {
     this.simulator = options.simulator;
@@ -587,14 +612,44 @@ export class DesktopUiController {
     }
   }
 
+  private listen<K extends keyof HTMLElementEventMap>(
+    target: HTMLElement | null,
+    type: K,
+    listener: (event: HTMLElementEventMap[K]) => void,
+  ): void {
+    if (!target) {
+      return;
+    }
+    target.addEventListener(type, listener);
+    this.domCleanups.push(() => {
+      target.removeEventListener(type, listener);
+    });
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    while (this.domCleanups.length > 0) {
+      const cleanup = this.domCleanups.pop()!;
+      cleanup();
+    }
+    this.liveControlSync.dispose();
+    this.oscilloscope.dispose();
+    this.staticChart.dispose();
+    this.sceneController?.setOnPartSelected(null);
+    this.sceneController = null;
+  }
+
   private bindEvents(options: DesktopUiOptions): void {
-    this.runPauseBtn.addEventListener('click', () => {
+    this.listen(this.runPauseBtn, 'click', () => {
       this.isRunning = !this.isRunning;
       this.runPauseBtn.textContent = this.isRunning ? 'Pozastavit' : 'Spustit';
       options.onRunningChange(this.isRunning);
     });
 
-    options.root.querySelector('#btn-reset')?.addEventListener('click', () => {
+    this.listen(options.root.querySelector<HTMLElement>('#btn-reset'), 'click', () => {
       this.oscilloscope.clear();
       options.onReset();
       this.syncControlsFromSimulator();
@@ -609,11 +664,11 @@ export class DesktopUiController {
       this.sceneController?.setExplodeTarget(clamped / 100);
     };
 
-    this.explodeBtn.addEventListener('click', () => {
+    this.listen(this.explodeBtn, 'click', () => {
       applyExplode(this.isExploded ? 0 : 100);
     });
 
-    this.explodeSlider.addEventListener('input', () => {
+    this.listen(this.explodeSlider, 'input', () => {
       applyExplode(Number(this.explodeSlider.value));
     });
 
@@ -623,34 +678,34 @@ export class DesktopUiController {
       this.slowMoLabelEl.textContent = `${formatCz(val, 2)}×`;
     };
 
-    this.slowMoSlider.addEventListener('input', () => {
+    this.listen(this.slowMoSlider, 'input', () => {
       applySlowMo(Number(this.slowMoSlider.value));
     });
 
     options.root.querySelectorAll<HTMLButtonElement>('[data-slow]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      this.listen(btn, 'click', () => {
         const val = Number(btn.dataset['slow'] ?? '1');
         applySlowMo(val);
       });
     });
 
-    (options.root.querySelector('#chk-field') as HTMLInputElement).addEventListener('change', (e) => {
+    this.listen(options.root.querySelector<HTMLInputElement>('#chk-field'), 'change', (e) => {
       this.sceneController?.setShowMagneticField((e.target as HTMLInputElement).checked);
     });
 
-    (options.root.querySelector('#chk-flow') as HTMLInputElement).addEventListener('change', (e) => {
+    this.listen(options.root.querySelector<HTMLInputElement>('#chk-flow'), 'change', (e) => {
       this.sceneController?.setShowPowerFlow((e.target as HTMLInputElement).checked);
     });
 
-    options.root.querySelector('#btn-cam-terminal')?.addEventListener('click', () => {
+    this.listen(options.root.querySelector<HTMLElement>('#btn-cam-terminal'), 'click', () => {
       this.sceneController?.focusTerminalBox();
     });
 
-    options.root.querySelector('#btn-cam-reset')?.addEventListener('click', () => {
+    this.listen(options.root.querySelector<HTMLElement>('#btn-cam-reset'), 'click', () => {
       this.sceneController?.resetCamera();
     });
 
-    this.presetSelect.addEventListener('change', () => {
+    this.listen(this.presetSelect, 'change', () => {
       const { warnings } = loadPreset(this.presetSelect.value);
       this.setPresetWarnings(warnings);
       this.oscilloscope.clear();
@@ -658,18 +713,18 @@ export class DesktopUiController {
       this.syncControlsFromSimulator();
     });
 
-    this.scenarioSelect.addEventListener('change', () => {
+    this.listen(this.scenarioSelect, 'change', () => {
       this.oscilloscope.clear();
       options.onScenarioChange(this.scenarioSelect.value as SimulationScenarioId);
       this.syncControlsFromSimulator();
     });
 
-    this.supplySelect.addEventListener('change', () => {
+    this.listen(this.supplySelect, 'change', () => {
       this.simulator.setConfig({ supplyMode: this.supplySelect.value as SupplyMode });
       this.syncControlsFromSimulator();
     });
 
-    this.sourceSelect.addEventListener('change', () => {
+    this.listen(this.sourceSelect, 'change', () => {
       const profile = this.sourceSelect.value as SourceProfile;
       const curr = this.simulator.getConfig();
       if (profile === 'GRID_DIRECT') {
@@ -686,26 +741,26 @@ export class DesktopUiController {
       this.syncControlsFromSimulator();
     });
 
-    this.connectionSelect.addEventListener('change', () => {
+    this.listen(this.connectionSelect, 'change', () => {
       const conn = this.connectionSelect.value as ConnectionType;
       this.simulator.setConfig({ k_conn: CONNECTION_FACTOR_BY_TYPE[conn] });
       this.syncControlsFromSimulator();
     });
 
-    this.switchYdBtn.addEventListener('click', () => {
+    this.listen(this.switchYdBtn, 'click', () => {
       this.simulator.requestYdSwitch();
       this.syncControlsFromSimulator();
     });
 
-    this.phaseSeqCheckbox.addEventListener('change', () => {
+    this.listen(this.phaseSeqCheckbox, 'change', () => {
       this.simulator.setConfig({ phaseSequence: this.phaseSeqCheckbox.checked ? -1 : 1 });
     });
 
-    this.autoZeroDiscCheckbox.addEventListener('change', () => {
+    this.listen(this.autoZeroDiscCheckbox, 'change', () => {
       this.simulator.setConfig({ autoDisconnectAtZeroSpeed: this.autoZeroDiscCheckbox.checked });
     });
 
-    this.freqSlider.addEventListener('input', () => {
+    this.listen(this.freqSlider, 'input', () => {
       const curr = this.simulator.getConfig();
       if (curr.sourceProfile !== 'VFD_SCALAR_UF') {
         return;
@@ -715,19 +770,19 @@ export class DesktopUiController {
       this.freqLabelEl.textContent = `${formatCz(f, 1)} Hz`;
     });
 
-    this.dcSlider.addEventListener('input', () => {
+    this.listen(this.dcSlider, 'input', () => {
       const iDc = Number(this.dcSlider.value);
       this.simulator.setConfig({ dcInjectionCurrentA: iDc });
       this.dcLabelEl.textContent = `${formatCz(iDc, 1)} A`;
     });
 
-    this.regenSelect.addEventListener('change', () => {
+    this.listen(this.regenSelect, 'change', () => {
       this.simulator.setConfig({
         regenDissipationMode: this.regenSelect.value as RegenDissipationMode,
       });
     });
 
-    this.loadProfileSelect.addEventListener('change', () => {
+    this.listen(this.loadProfileSelect, 'change', () => {
       const profile = this.loadProfileSelect.value as LoadProfileType;
       this.simulator.setConfig({
         loadProfile: profile,
@@ -736,23 +791,23 @@ export class DesktopUiController {
       this.syncControlsFromSimulator();
     });
 
-    this.loadTorqueSlider.addEventListener('input', () => {
+    this.listen(this.loadTorqueSlider, 'input', () => {
       const val = Number(this.loadTorqueSlider.value);
       this.simulator.setConfig({ loadTorqueSetpointNm: val });
       this.loadTorqueLabelEl.textContent = `${formatCz(val, 1)} Nm`;
     });
 
-    this.inertiaSlider.addEventListener('input', () => {
+    this.listen(this.inertiaSlider, 'input', () => {
       const j = Number(this.inertiaSlider.value);
       this.simulator.setConfig({ loadInertiaKgM2: j });
       this.inertiaLabelEl.textContent = `${formatCz(j, 3)} kg·m²`;
     });
 
-    this.brakeCheckbox.addEventListener('change', () => {
+    this.listen(this.brakeCheckbox, 'change', () => {
       this.simulator.setConfig({ holdingBrakeEnabled: this.brakeCheckbox.checked });
     });
 
-    this.partSelect.addEventListener('change', () => {
+    this.listen(this.partSelect, 'change', () => {
       const val = this.partSelect.value;
       const partId = val ? (val as MotorPartId) : null;
       this.sceneController?.setSelectedPart(partId);

@@ -951,3 +951,91 @@ describe('6. Batch 1 regressions: manual command priority (F-01) and manual plug
     );
   });
 });
+
+describe('7. Batch 2 regression: DC injection cage-shielded airGapFluxRatio (F-06)', () => {
+  // Exact float64 reference constants captured from the unpatched solver at I_DC = 12 A:
+  const REF_D_OMEGA0_FLUX = 2.6032616639708577;
+  const REF_D_U_DC_V = 30.55313052581153;
+  const REF_D_1460_TORQUE_NM = -2.2295264692994543;
+  const REF_D_1460_ROTOR_LOSS_W = 340.87418021084426;
+
+  const REF_Y_OMEGA0_FLUX = 4.508981467393823;
+  const REF_Y_U_DC_V = 91.65939157743459;
+  const REF_Y_1460_TORQUE_NM = -6.688579407898362;
+  const REF_Y_1460_ROTOR_LOSS_W = 1022.6225406325326;
+
+  it('keeps M_e_DC, rotorCopperLossW, U_DC, and zero-speed airGapFluxRatio bit-identical while applying cage shielding at 1460 min^-1', () => {
+    const iDc = 12;
+    const omega1460 = rpmToRadS(1460);
+
+    // 1) Zero speed: bit-exact airGapFluxRatio and U_DC for D and Y
+    const solD0 = solveDcInjectionBraking(preset, 1, iDc, 0);
+    const solY0 = solveDcInjectionBraking(preset, 3, iDc, 0);
+    expect(Object.is(solD0.airGapFluxRatio, REF_D_OMEGA0_FLUX)).toBe(true);
+    expect(Object.is(solY0.airGapFluxRatio, REF_Y_OMEGA0_FLUX)).toBe(true);
+    expect(Object.is(solD0.lineVoltageV, REF_D_U_DC_V)).toBe(true);
+    expect(Object.is(solY0.lineVoltageV, REF_Y_U_DC_V)).toBe(true);
+
+    // 2) Rated speed n = 1460 min^-1: bit-exact torque, rotor losses, and U_DC
+    const solD = solveDcInjectionBraking(preset, 1, iDc, omega1460);
+    const solY = solveDcInjectionBraking(preset, 3, iDc, omega1460);
+    expect(Object.is(solD.electromagneticTorqueNm, REF_D_1460_TORQUE_NM)).toBe(true);
+    expect(Object.is(solD.rotorCopperLossW, REF_D_1460_ROTOR_LOSS_W)).toBe(true);
+    expect(Object.is(solD.lineVoltageV, REF_D_U_DC_V)).toBe(true);
+    expect(Object.is(solY.electromagneticTorqueNm, REF_Y_1460_TORQUE_NM)).toBe(true);
+    expect(Object.is(solY.rotorCopperLossW, REF_Y_1460_ROTOR_LOSS_W)).toBe(true);
+    expect(Object.is(solY.lineVoltageV, REF_Y_U_DC_V)).toBe(true);
+
+    // Also verify through evaluateElectricalState
+    const evalD = evaluateElectricalState(
+      preset,
+      {
+        supplyMode: 'DC_INJECTION',
+        sourceProfile: 'GRID_DIRECT',
+        k_conn: 1,
+        phaseSequence: 1,
+        configuredLineVoltageV: 400,
+        frequencyHz: 50,
+        uBoostV: 12,
+        dcInjectionCurrentA: iDc,
+      },
+      omega1460,
+    );
+    expect(Object.is(evalD.electromagneticTorqueNm, REF_D_1460_TORQUE_NM)).toBe(true);
+    expect(Object.is(evalD.rotorCopperLossW, REF_D_1460_ROTOR_LOSS_W)).toBe(true);
+    expect(Object.is(evalD.voltageLineRmsV, REF_D_U_DC_V)).toBe(true);
+
+    // 3) Independent calculation from raw preset.circuit + preset.nameplate parameters
+    const computeExpectedShieldedFlux = (kConn: ConnectionFactor): number => {
+      const p = preset.nameplate.polePairs;
+      const omegaE = p * omega1460;
+      const rotorFreqHz = omegaE / (2 * Math.PI);
+      const skin = Math.sqrt(rotorFreqHz / 50);
+
+      const r2c = kConn * preset.circuit.r2Prime0Ohm * (1 + preset.circuit.kR * skin);
+      const l2c = kConn * (preset.circuit.l2SigmaPrime0H / (1 + preset.circuit.kX * skin));
+      const lmc = kConn * preset.circuit.lMH;
+      const i1Eq = Math.sqrt(2 / 3) * iDc;
+
+      const staticFlux =
+        (Math.sqrt(3 / kConn) * lmc * i1Eq * 2 * Math.PI * preset.nameplate.ratedFrequencyHz) /
+        preset.nameplate.ratedLineVoltageV;
+      const shielding =
+        Math.hypot(r2c, omegaE * l2c) / Math.hypot(r2c, omegaE * (lmc + l2c));
+      return staticFlux * shielding;
+    };
+
+    const expectedD = computeExpectedShieldedFlux(1);
+    const expectedY = computeExpectedShieldedFlux(3);
+    expect(Math.abs(solD.airGapFluxRatio - expectedD)).toBeLessThan(1e-12);
+    expect(Math.abs(solY.airGapFluxRatio - expectedY)).toBeLessThan(1e-12);
+    expect(Math.abs(evalD.airGapFluxRatio - expectedD)).toBeLessThan(1e-12);
+
+    // Sanity band (~0.148 for D, ~0.257 for Y)
+    expect(solD.airGapFluxRatio).toBeGreaterThan(0.14);
+    expect(solD.airGapFluxRatio).toBeLessThan(0.16);
+    expect(solY.airGapFluxRatio).toBeGreaterThan(0.24);
+    expect(solY.airGapFluxRatio).toBeLessThan(0.27);
+    expect(solY.airGapFluxRatio / solD.airGapFluxRatio).toBeCloseTo(SQRT3, 12);
+  });
+});
