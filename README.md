@@ -2,6 +2,8 @@
 
 Výuková webová a VR aplikace pro střední průmyslovou školu elektrotechnickou (SPŠE) v souladu s řadou norem **ČSN EN IEC 60034**. Simulace spojuje přesné deterministické fyzikální jádro (jednofázové náhradní schéma typu T se skinefektem a 9prvkový RK4 integrátor) s procedurálním 3D modelem v Three.js, živými charakteristikami i nativní podporou headsetu **Meta Quest 3** přes WebXR.
 
+- **Živá verze (GitHub Pages, HTTPS i pro Meta Quest 3):** https://roshak15.github.io/motor/
+
 ---
 
 ## Požadavky a instalace
@@ -109,7 +111,7 @@ tests/           # Automatizované testy (motorPhysics.test.ts, sceneBudget.test
 
 ## Licence, ochranné známky a transparentnost vývoje
 
-- **Zdrojový kód:** Šířeno pod licencí **MIT** (viz soubor [`LICENSE`](LICENSE)). Produkční sestavení využívá knihovny `Three.js` a `Zod` (obě pod licencí MIT).
-- **Výukové materiály (`docs/METODIKA_SPSE.md`, `docs/physics.md`):** Šířeno pod licencí **Creative Commons CC BY-SA 4.0** (Uveďte původ – Zachovejte licenci). Materiály lze volně kopírovat, tisknout a upravovat pro výuku při uvedení autora a zachování stejné licence.
-- **Ochranné známky:** Názvy *Siemens* a *SIMOTICS* jsou registrované ochranné známky společnosti Siemens AG. Tento projekt je nezávislý výukový simulátor využívající orientační štítkové parametry a není společností Siemens schválen ani podporován.
-- **Transparentnost vývoje (AI):** Zdrojový kód, testy a metodické podklady vznikly ve volném čase formou lidsky řízeného vývoje za asistence AI nástrojů. Samotná aplikace žádnou umělou inteligenci neobsahuje — běží na deterministickém fyzikálním modelu ověřeném nezávislým referenčním přepočtem a 44 automatizovanými testy.
+- **Zdrojový kód:** Šířeno pod licencí **MIT** (viz [`LICENSE`](LICENSE) a [`public/LICENSE.txt`](public/LICENSE.txt)). Produkční sestavení využívá knihovny `Three.js` a `Zod` (obě pod licencí MIT — úplná znění licencí třetích stran jsou v [`public/THIRD-PARTY-NOTICES.txt`](public/THIRD-PARTY-NOTICES.txt)).
+- **Výukové materiály:** Licence **Creative Commons CC BY-SA 4.0** (Uveďte původ – Zachovejte licenci) se vztahuje výhradně na vlastní výukové materiály autora ([`docs/METODIKA_SPSE.md`](docs/METODIKA_SPSE.md), [`docs/physics.md`](docs/physics.md)). Materiály lze volně kopírovat, tisknout a upravovat pro výuku při uvedení autora a zachování stejné licence.
+- **Ochranné známky:** Názvy *Siemens* a *SIMOTICS* jsou registrované ochranné známky společnosti Siemens AG. Tento projekt je nezávislý výukový simulátor využívající veřejná referenční štítková data (nejde o tovární měřicí protokol) a není společností Siemens AG schválen ani podporován.
+- **Transparentnost vývoje (AI):** Samotná aplikace za běhu žádnou umělou inteligenci neobsahuje — běží na čistě deterministickém fyzikálním modelu ověřeném nezávislým referenčním přepočtem a 44 automatizovanými testy. Zdrojový kód, testy a metodické podklady však vznikly formou lidsky řízeného vývoje s pomocí AI nástrojů.

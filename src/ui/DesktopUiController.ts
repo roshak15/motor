@@ -1,3 +1,4 @@
+import { version as APP_VERSION } from '../../package.json';
 import {
   CONNECTION_FACTOR_BY_TYPE,
   MOTOR_PART_IDS,
@@ -244,7 +245,10 @@ export class DesktopUiController {
       <div class="app-shell">
         <header class="app-header">
           <div class="brand-block">
-            <h1>Trojfázový asynchronní motor s kotvou nakrátko</h1>
+            <div class="brand-title-row">
+              <h1>Trojfázový asynchronní motor s kotvou nakrátko</h1>
+              <span class="version-badge" id="app-version-badge">v${APP_VERSION}</span>
+            </div>
             <span class="subtitle">Výuková simulace ČSN EN IEC 60034 · Siemens SIMOTICS GP 4&nbsp;kW (SPŠE)</span>
           </div>
           <div class="header-actions">
@@ -423,6 +427,15 @@ export class DesktopUiController {
             </section>
           </aside>
         </main>
+
+        <footer class="app-footer">
+          <div class="footer-line">
+            Verze ${APP_VERSION} · © 2026 Filip Hanel · Kód: <a href="./LICENSE.txt" target="_blank" rel="noopener noreferrer">MIT</a> · Metodika: <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.cs" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> · <a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer">Licence třetích stran</a>
+          </div>
+          <div class="footer-line">
+            Nezávislý výukový simulátor bez spojení se Siemens AG (referenční data). Deterministický model za běhu bez AI.
+          </div>
+        </footer>
       </div>
     `;
 
